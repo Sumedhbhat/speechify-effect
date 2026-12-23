@@ -96,6 +96,16 @@
         "effect": "4.1.7",
       },
     },
+    "tests/perf": {
+      "name": "@speechify/perf",
+      "dependencies": {
+        "@speechify/core": "*",
+        "@speechify/harness": "*",
+        "@speechify/os": "*",
+        "effect": "4.1.7",
+        "koffi": "3.5.0",
+      },
+    },
     "tests/ui": {
       "name": "@speechify/ui-e2e",
       "devDependencies": {
@@ -385,6 +395,8 @@
     "@speechify/harness": ["@speechify/harness@workspace:tests/harness"],
 
     "@speechify/os": ["@speechify/os@workspace:packages/os"],
+
+    "@speechify/perf": ["@speechify/perf@workspace:tests/perf"],
 
     "@speechify/sidecar": ["@speechify/sidecar@workspace:apps/sidecar"],
 

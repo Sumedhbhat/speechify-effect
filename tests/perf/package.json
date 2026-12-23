@@ -1,0 +1,16 @@
+{
+  "name": "@speechify/perf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@speechify/core": "*",
+    "@speechify/harness": "*",
+    "@speechify/os": "*",
+    "effect": "4.1.7",
+    "koffi": "3.5.0"
+  }
+}
