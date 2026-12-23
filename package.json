@@ -14,23 +14,23 @@
     "e2e:ui": "playwright test --config tests/e2e/playwright.ui.config.ts --project=chromium --ui"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.12.5"
+    "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
     "@ast-grep/cli": "0.51.3",
-    "@babel/core": "8.1.4",
-    "@moonrepo/cli": "2.6.6",
-    "@playwright/test": "1.65.1",
-    "@rolldown/plugin-babel": "0.3.1",
-    "@tauri-apps/cli": "2.12.6",
+    "@babel/core": "8.1.5",
+    "@moonrepo/cli": "2.6.9",
+    "@playwright/test": "1.65.2",
+    "@rolldown/plugin-babel": "0.3.2",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
     "babel-plugin-istanbul": "8.0.0",
     "jsdom": "31.0.1",
     "nyc": "18.0.0",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "typescript": "7.0.2",
-    "vite": "8.4.0",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
   },
   "overrides": {
