@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 const program = ["apps/sidecar", "packages/core", "packages/os", "packages/transcribe-cpp"];
 
@@ -32,7 +32,7 @@ const storeName = (dir: string) => {
   return store >= 0 ? parts[store + 1] : undefined;
 };
 
-const fingerprint = (root: string) => {
+export const fingerprint = (root: string) => {
   const hash = createHash("sha256");
   const seen = new Set<string>();
   const visit = (dir: string) => {
@@ -53,5 +53,3 @@ const fingerprint = (root: string) => {
   for (const workspace of program) visit(realpathSync(join(root, workspace)));
   return hash.digest("hex");
 };
-
-console.log(fingerprint(resolve(process.argv[2] ?? ".")));

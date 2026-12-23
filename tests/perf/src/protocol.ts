@@ -14,6 +14,7 @@ export type Side = string;
 
 export interface Sample {
   readonly side: Side;
+  readonly batch?: number;
   readonly phase: "cold" | "warm";
   readonly pair: number;
   readonly item: string;
