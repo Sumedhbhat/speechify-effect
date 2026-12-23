@@ -2,6 +2,9 @@
   "name": "@speechify/sidecar",
   "private": true,
   "type": "module",
+  "exports": {
+    "./serve": "./src/serve.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "start": "node src/main.ts"

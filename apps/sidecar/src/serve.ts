@@ -1,0 +1,62 @@
+import {
+  type Chat,
+  describe,
+  Feedback,
+  type Keys,
+  Library,
+  makeRemembering,
+  type Microphone,
+  type Models,
+  type Paste,
+  type Recognizer,
+  start,
+  TextPipeline,
+  type Timing,
+  timingTracer,
+} from "@speechify/core";
+import { Effect, Layer, Queue, Stream } from "effect";
+import { makeBridge } from "./bridge.ts";
+import { commands } from "./commands.ts";
+
+export type Machine = Keys | Microphone | Paste | Models | Chat;
+
+const reportTimings = (report: (timing: Timing, dictation: number) => Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const timings = yield* Queue.unbounded<{
+      readonly timing: Timing;
+      readonly dictation: number;
+    }>();
+    yield* Stream.fromQueue(timings).pipe(
+      Stream.runForEach(({ timing, dictation }) => report(timing, dictation)),
+      Effect.forkScoped,
+    );
+    return timingTracer((timing, dictation) => Queue.offerUnsafe(timings, { timing, dictation }));
+  });
+
+export const serve = <E1, E2>(
+  machine: Layer.Layer<Machine, E1>,
+  recognizerFor: (modelPath: string) => Layer.Layer<Recognizer, E2>,
+) =>
+  Effect.gen(function* () {
+    const bridge = yield* makeBridge;
+    const library = yield* Library;
+    yield* bridge.announceLibrary;
+    const platform = Layer.mergeAll(
+      TextPipeline.layer,
+      Layer.succeed(Feedback, yield* makeRemembering(library, { report: bridge.report })),
+    ).pipe(Layer.provideMerge(machine));
+    const tracer = yield* reportTimings((timing, dictation) =>
+      Effect.andThen(
+        Effect.logInfo("dictation timed", timing),
+        bridge.report({ _tag: "Timed", timing, dictation }),
+      ),
+    );
+    const dictation = start(recognizerFor).pipe(
+      Effect.withTracer(tracer),
+      Effect.provide(platform),
+      Effect.catch((error) => bridge.report({ _tag: "Failed", message: describe(error) })),
+      Effect.andThen(Effect.never),
+    );
+    const serveCommands = Stream.runForEach(commands, bridge.handle);
+    yield* Effect.raceFirst(serveCommands, dictation);
+  });
