@@ -1,0 +1,205 @@
+import {
+  type Command,
+  CommandLine,
+  type Event,
+  type Key,
+  type Message,
+  MessageLine,
+  Recognizer,
+} from "@speechify/core";
+import { LibraryIn } from "@speechify/os/library";
+import { serve } from "@speechify/sidecar/serve";
+import {
+  type Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Queue,
+  Schema,
+  Scope,
+  Sink,
+  Stdio,
+  Stream,
+} from "effect";
+import { type Clip, samples } from "./clips.ts";
+import { seededData } from "./data.ts";
+import { makeMachine, type MachineOptions, sharedRecognizer } from "./machine.ts";
+
+const decodeLine = Schema.decodeUnknownSync(MessageLine);
+const encodeLine = Schema.encodeSync(CommandLine);
+const apart = 1_000;
+const quick = 100;
+const deadline = "2 minutes";
+
+export interface AppOptions extends MachineOptions {
+  readonly data?: string;
+  readonly seed?: string;
+}
+
+const recognizer = () => Layer.effect(Recognizer, sharedRecognizer);
+
+type Listener = (line: string) => void;
+
+const linesInto = (receive: (line: string) => void) => {
+  let partial = "";
+  return Sink.forEach((chunk: string | Uint8Array) =>
+    Effect.sync(() => {
+      const text = partial + (typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+      const lines = text.split("\n");
+      partial = lines.pop() ?? "";
+      lines.forEach(receive);
+    }),
+  );
+};
+
+const perform = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.runPromise(Effect.timeout(effect, deadline));
+
+export const startApp = async (options: AppOptions = {}) => {
+  const data = options.data ?? seededData(options.seed);
+  const scope = await Effect.runPromise(Scope.make());
+  const machine = await Effect.runPromise(Scope.provide(makeMachine(options), scope));
+  const stdin = await Effect.runPromise(Queue.unbounded<string, Cause.Done>());
+  const events = await Effect.runPromise(Queue.unbounded<Event>());
+  const messages: Array<Message> = [];
+  const listeners = new Set<Listener>();
+  const exited = await Effect.runPromise(Deferred.make<void>());
+
+  const receive = (line: string) => {
+    const message = decodeLine(line);
+    messages.push(message);
+    if (message._tag === "Numbered") Queue.offerUnsafe(events, message.event);
+    listeners.forEach((listener) => listener(line));
+  };
+
+  const stdio = Stdio.layerTest({
+    stdin: Stream.fromQueue(stdin).pipe(Stream.encodeText),
+    stdout: () => linesInto(receive),
+  });
+  const program = serve(machine.layer, recognizer).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.mergeAll(stdio, LibraryIn(data))),
+    Effect.ensuring(Deferred.succeed(exited, undefined)),
+  );
+  const fiber = Effect.runFork(Effect.orDie(program));
+
+  const nextEvent = Queue.take(events).pipe(
+    Effect.flatMap((event) =>
+      event._tag === "Failed" ? Effect.die(new Error(event.message)) : Effect.succeed(event),
+    ),
+  );
+
+  const waitFor = <Tag extends Event["_tag"]>(tag: Tag) =>
+    perform(
+      nextEvent.pipe(
+        Effect.repeat({ until: (event) => event._tag === tag }),
+        Effect.map((event) => event as Extract<Event, { _tag: Tag }>),
+      ),
+    );
+
+  const failure = () =>
+    perform(
+      Queue.take(events).pipe(
+        Effect.repeat({ until: (event) => event._tag === "Failed" }),
+        Effect.map((event) => (event._tag === "Failed" ? event.message : "")),
+      ),
+    );
+
+  const sendLine = (line: string) =>
+    Effect.runPromise(Queue.offer(stdin, `${line}\n`).pipe(Effect.asVoid));
+  const send = (command: Command) => sendLine(encodeLine(command));
+
+  const answerTo = (id: string) =>
+    new Promise<Message>((resolve) => {
+      const listener = () => {
+        const found = messages.find((message) => "id" in message && message.id === id);
+        if (found === undefined) return;
+        listeners.delete(listener);
+        resolve(found);
+      };
+      listeners.add(listener);
+      listener();
+    });
+
+  const key = (phase: "down" | "up", which: Key, after: number) =>
+    perform(machine.key(phase, which, after));
+
+  const tapKey = async (which: Key = "RightShift", after = apart) => {
+    await key("down", which, after);
+    await key("up", which, quick);
+  };
+
+  const hold = async (clip: Clip, which: Key = "RightShift") => {
+    const played = await perform(machine.play(samples(clip)));
+    await key("down", which, apart);
+    await perform(Deferred.await(played));
+    const heard = await perform(Queue.clear(events));
+    await key("up", which, apart);
+    return heard;
+  };
+
+  let closing: Promise<void> | undefined;
+  const shutDown = async () => {
+    await Effect.runPromise(Queue.end(stdin));
+    await perform(Fiber.await(fiber));
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+  };
+  const close = () => (closing ??= shutDown());
+
+  return {
+    data,
+    messages,
+    send,
+    sendLine,
+    ask: async (command: Command) => {
+      const answered = answerTo(command.id);
+      await send(command);
+      return answered;
+    },
+    onLine: (listener: Listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    exited: Effect.runPromise(Deferred.await(exited)),
+    waitFor,
+    failure,
+    eventsSoFar: () => perform(Queue.clear(events)),
+    hold,
+    tap: async (which: Key = "RightShift") => {
+      await perform(machine.play(new Float32Array()));
+      await tapKey(which);
+    },
+    tapKey,
+    doubleTap: async (clip: Clip, which: Key) => {
+      await perform(machine.play(new Float32Array()));
+      await tapKey(which);
+      const played = await perform(machine.play(samples(clip)));
+      await tapKey(which, quick);
+      await perform(Deferred.await(played));
+    },
+    tapThenHold: async (clip: Clip, which: Key) => {
+      await perform(machine.play(new Float32Array()));
+      await tapKey(which);
+      const played = await perform(machine.play(samples(clip)));
+      await key("down", which, quick);
+      await perform(Deferred.await(played));
+      await key("up", which, apart);
+    },
+    pressAndHold: async (clip: Clip, which: Key = "RightShift") => {
+      const played = await perform(machine.play(samples(clip)));
+      await key("down", which, apart);
+      await perform(Deferred.await(played));
+      return () => key("up", which, apart);
+    },
+    failMicrophone: (message: string) => perform(machine.failMicrophone(message)),
+    failPastes: (message: string | undefined) => perform(machine.failPastes(message)),
+    nextPaste: () => perform(machine.nextPaste),
+    pastesSoFar: () => perform(machine.pastesSoFar),
+    finishDownload: () => perform(machine.finishDownload),
+    close,
+  };
+};
+
+export type App = Awaited<ReturnType<typeof startApp>>;

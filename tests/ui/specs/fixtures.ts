@@ -1,0 +1,92 @@
+import { test as base, type Page } from "@playwright/test";
+import { type App, type AppOptions, startApp } from "@speechify/harness";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { shellScript } from "../shell/build.ts";
+
+const { version } = JSON.parse(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+) as { version: string };
+
+const coverageDir = process.env.SPEECHIFY_BROWSER_COVERAGE;
+
+interface WindowOptions {
+  readonly page?: Page;
+  readonly path?: string;
+  readonly label?: string;
+}
+
+const deliverTo = (page: Page, app: App) => {
+  let delivered = Promise.resolve();
+  const deliver = (work: () => Promise<unknown>) => {
+    delivered = delivered.then(work).then(
+      () => undefined,
+      () => undefined,
+    );
+  };
+  const stop = app.onLine((line) =>
+    deliver(() => page.evaluate((sent) => window.speechifyLine(sent), line)),
+  );
+  void app.exited.then(() => {
+    stop();
+    deliver(() => page.evaluate(() => window.speechifyExit(0)));
+  });
+};
+
+const connect = async (page: Page, app: App, { path = "/", label = "main" }: WindowOptions) => {
+  let attached = false;
+  await page.exposeBinding("speechifySend", (_source, line: string) => {
+    if (!attached) deliverTo(page, app);
+    attached = true;
+    return app.sendLine(line);
+  });
+  await page.addInitScript((shell) => Object.assign(window, shell), {
+    speechifyWindow: label,
+    speechifyVersion: version,
+  });
+  await page.addInitScript({ path: shellScript });
+  await page.goto(path);
+  await page.locator('main[data-connected="true"]').waitFor();
+  return {
+    barRequests: () => page.evaluate(() => window.speechifyBarRequests),
+  };
+};
+
+export const test = base.extend<{
+  launch: (options?: AppOptions) => Promise<App>;
+  openWindow: (app: App, options?: WindowOptions) => Promise<Awaited<ReturnType<typeof connect>>>;
+}>({
+  launch: async ({}, use) => {
+    const apps: Array<App> = [];
+    await use(async (options) => {
+      const app = await startApp(options);
+      apps.push(app);
+      return app;
+    });
+    await Promise.all(apps.map((app) => app.close()));
+  },
+  openWindow: async ({ page }, use, testInfo) => {
+    const covered: Array<Page> = [];
+    await use(async (app, options = {}) => {
+      const target = options.page ?? page;
+      if (coverageDir && !covered.includes(target)) {
+        await target.coverage.startJSCoverage({ resetOnNavigation: false });
+        covered.push(target);
+      }
+      return connect(target, app, options);
+    });
+    if (!coverageDir) return;
+    mkdirSync(coverageDir, { recursive: true });
+    for (const [index, covering] of covered.entries()) {
+      if (covering.isClosed()) continue;
+      const served = `${new URL(covering.url()).origin}/src/`;
+      const entries = (await covering.coverage.stopJSCoverage()).filter(
+        (entry) => entry.url.startsWith(served) && !entry.url.endsWith(".css"),
+      );
+      const name = `${testInfo.testId}-${index}.json`;
+      writeFileSync(join(coverageDir, name), JSON.stringify(entries));
+    }
+  },
+});
+
+export { expect } from "@playwright/test";

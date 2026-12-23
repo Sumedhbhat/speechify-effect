@@ -3,5 +3,5 @@
   "compilerOptions": {
     "lib": ["es2024", "dom"]
   },
-  "include": ["specs", "fake", "playwright.config.ts"]
+  "include": ["specs", "shell", "playwright.config.ts"]
 }

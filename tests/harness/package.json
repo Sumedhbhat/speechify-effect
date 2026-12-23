@@ -1,0 +1,16 @@
+{
+  "name": "@speechify/harness",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@speechify/core": "*",
+    "@speechify/os": "*",
+    "@speechify/sidecar": "*",
+    "@speechify/transcribe-cpp": "*",
+    "effect": "4.1.7"
+  }
+}
