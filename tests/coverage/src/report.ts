@@ -45,6 +45,21 @@ const withoutTypes = (entry: V8CoverageEntry) => {
   entry.source = stripTypeScriptTypes(readFileSync(fileURLToPath(entry.url), "utf8"));
 };
 
+interface NodeCoverage {
+  readonly result: Array<V8CoverageEntry>;
+  readonly "source-map-cache"?: Record<string, unknown>;
+}
+
+const strippedByNode = ({ result, "source-map-cache": compiled = {} }: NodeCoverage) =>
+  result.filter((entry) => !(entry.url in compiled));
+
+const nodeEntries = () =>
+  existsSync(nodeDir)
+    ? readdirSync(nodeDir).flatMap((file) =>
+        strippedByNode(JSON.parse(readFileSync(join(nodeDir, file), "utf8")) as NodeCoverage),
+      )
+    : [];
+
 const browserEntries = () =>
   existsSync(browserDir)
     ? readdirSync(browserDir).flatMap(
@@ -68,7 +83,9 @@ const report = new CoverageReport({
   cleanCache: true,
 });
 
-if (existsSync(nodeDir)) await report.addFromDir(nodeDir);
+const nodeKept = nodeEntries().filter(keepEntry);
+nodeKept.forEach(withoutTypes);
+await report.add(nodeKept);
 await report.add(browserEntries().filter(keepEntry));
 const results = await report.generate();
 
