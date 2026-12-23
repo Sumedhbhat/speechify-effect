@@ -24,9 +24,15 @@ const inProduction = (path: string) =>
 const servedWindow = /^http:\/\/127\.0\.0\.1:5173\/src\/.*\.tsx?$/;
 const servedPath = /^.*127\.0\.0\.1-5173\/src\//;
 
+const fromRoot = (path: string) => {
+  const slashed = path.replaceAll("\\", "/");
+  const starts = productionDirs.map((dir) => slashed.indexOf(`${dir}/`)).filter((at) => at >= 0);
+  return starts.length === 0 ? slashed : slashed.slice(Math.min(...starts));
+};
+
 const onDisk = (path: string, info?: { readonly distFile?: string }) => {
   const served = info?.distFile ? posix.join(posix.dirname(info.distFile), path) : path;
-  return served.replace(servedPath, "packages/ui/src/");
+  return fromRoot(served.replace(servedPath, "packages/ui/src/"));
 };
 
 const keepEntry = (entry: V8CoverageEntry) =>
@@ -72,6 +78,14 @@ const lines = (results?.files ?? []).map((file) => {
   const all = Object.values(file.data?.lines ?? {});
   return { path: file.sourcePath, total: all.length, run: all.filter(executed).length };
 });
+const counted = new Set<string>();
+for (const file of lines) {
+  if (counted.has(file.path)) {
+    console.error(`${file.path} was counted twice`);
+    process.exitCode = 1;
+  }
+  counted.add(file.path);
+}
 const total = lines.reduce((sum, file) => sum + file.total, 0);
 const run = lines.reduce((sum, file) => sum + file.run, 0);
 const percent = total === 0 ? 0 : (run * 100) / total;
