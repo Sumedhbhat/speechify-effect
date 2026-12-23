@@ -1,4 +1,4 @@
-import { clips, fakeChat } from "@speechify/harness";
+import { type App, clips, fakeChat } from "@speechify/harness";
 import { expect, test } from "./fixtures.ts";
 
 const [clip, second] = clips;
@@ -94,6 +94,15 @@ test("polishing shows while the model works, and a refused polish is a notice", 
   }
 });
 
+const latestHeard = (app: App) => {
+  const heard = app.messages.findLast(
+    (message) => message._tag === "Numbered" && message.event._tag === "Heard",
+  );
+  return heard?._tag === "Numbered" && heard.event._tag === "Heard"
+    ? heard.event.text.committed + heard.event.text.tentative
+    : "";
+};
+
 test("another window catching up does not reset this one, and each press keeps its own text", async ({
   page,
   launch,
@@ -105,16 +114,40 @@ test("another window catching up does not reset this one, and each press keeps i
   const releaseFirst = await app.pressAndHold(clip!);
   const live = page.getByLabel("Live text");
   await expect(live).not.toBeEmpty();
-  const heard = await live.textContent();
   const other = await page.context().newPage();
   await openWindow(app, { page: other });
-  await expect(other.getByLabel("Live text")).toHaveText(heard ?? "");
-  await expect(live).toHaveText(heard ?? "");
+  const otherLive = other.getByLabel("Live text");
+  await expect
+    .poll(async () => {
+      const heard = latestHeard(app);
+      const shown = [await live.textContent(), await otherLive.textContent()];
+      return heard !== "" && shown.every((text) => text === heard);
+    })
+    .toBe(true);
+  const firstHeard = latestHeard(app);
   await releaseFirst();
   const releaseSecond = await app.pressAndHold(second!);
   await expect(page.getByRole("heading")).toHaveText("Listening");
-  await expect(page.getByLabel("Live text")).not.toHaveText(heard ?? "");
+  await expect(live).not.toHaveText(firstHeard);
   await releaseSecond();
   await app.nextPaste();
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
+});
+
+test("events that arrive before the window's catch-up are neither lost nor undone", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await app.waitFor("Ready");
+  const held = await openWindow(app, { holdReplay: true });
+  await held.replayHeld();
+  await app.hold(clip!);
+  const pasted = await app.nextPaste();
+  await app.waitFor("HistorySaved");
+  await expect(page.getByLabel("Last dictation")).toHaveCount(0);
+  held.releaseReplay();
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await expect(page.getByLabel("Last dictation")).toHaveText(pasted);
 });

@@ -150,19 +150,39 @@ test("pastes come out in press order even when the first polish is slow", async 
   assert.ok(first && second);
   const secondAsked = Promise.withResolvers<void>();
   let asked = 0;
+  let firstAnswered = false;
+  let secondArrivedWhileFirstWaited = false;
   const slowFirst = await fakeChat(async (said) => {
     asked += 1;
-    if (asked === 1) await secondAsked.promise;
-    else secondAsked.resolve();
+    if (asked === 1) {
+      await secondAsked.promise;
+      firstAnswered = true;
+    } else {
+      secondArrivedWhileFirstWaited = !firstAnswered;
+      secondAsked.resolve();
+    }
     return said;
   });
   try {
     await choose({ polish: true, polishUrl: slowFirst.url });
+    const seenBefore = app.messages.length;
     await app.hold(first);
     await app.hold(second);
     const pasted = [await app.nextPaste(), await app.nextPaste()];
     assert.ok(errorRate(first.transcript, pasted[0] ?? "") <= mostWordsWrong, `1: ${pasted[0]}`);
     assert.ok(errorRate(second.transcript, pasted[1] ?? "") <= mostWordsWrong, `2: ${pasted[1]}`);
+    assert.ok(secondArrivedWhileFirstWaited, "the second polish starts while the first waits");
+    const since = (tag: string) =>
+      app.messages
+        .slice(seenBefore)
+        .filter((message) => message._tag === "Numbered" && message.event._tag === tag);
+    const giveUpAt = Date.now() + 30_000;
+    while (since("Timed").length < 2) {
+      assert.ok(Date.now() < giveUpAt, "both pastes are timed");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const unpolished = since("Unpolished");
+    assert.deepEqual(unpolished, [], "both dictations were polished");
   } finally {
     await restoreDefaults();
     await slowFirst.close();

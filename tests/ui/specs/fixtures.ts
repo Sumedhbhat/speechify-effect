@@ -14,9 +14,12 @@ interface WindowOptions {
   readonly page?: Page;
   readonly path?: string;
   readonly label?: string;
+  readonly holdReplay?: boolean;
 }
 
-const deliverTo = (page: Page, app: App) => {
+const isSnapshot = (line: string) => (JSON.parse(line) as { _tag: string })._tag === "Snapshot";
+
+const deliverTo = (page: Page, app: App, replay: Hold | undefined) => {
   let delivered = Promise.resolve();
   const deliver = (work: () => Promise<unknown>) => {
     delivered = delivered.then(work).then(
@@ -24,19 +27,46 @@ const deliverTo = (page: Page, app: App) => {
       () => undefined,
     );
   };
-  const stop = app.onLine((line) =>
-    deliver(() => page.evaluate((sent) => window.speechifyLine(sent), line)),
-  );
+  const send = (line: string) =>
+    deliver(() => page.evaluate((sent) => window.speechifyLine(sent), line));
+  const stop = app.onLine((line) => {
+    if (replay !== undefined && isSnapshot(line)) replay.hold(() => send(line));
+    else send(line);
+  });
   void app.exited.then(() => {
     stop();
     deliver(() => page.evaluate(() => window.speechifyExit(0)));
   });
 };
 
-const connect = async (page: Page, app: App, { path = "/", label = "main" }: WindowOptions) => {
+interface Hold {
+  readonly hold: (deliver: () => void) => void;
+  readonly held: Promise<void>;
+  readonly release: () => void;
+}
+
+const holding = (): Hold => {
+  const held = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  return {
+    hold: (deliver) => {
+      held.resolve();
+      void released.promise.then(deliver);
+    },
+    held: held.promise,
+    release: () => released.resolve(),
+  };
+};
+
+const connect = async (
+  page: Page,
+  app: App,
+  { path = "/", label = "main", holdReplay = false }: WindowOptions,
+) => {
   let attached = false;
+  const replay = holdReplay ? holding() : undefined;
   await page.exposeBinding("speechifySend", (_source, line: string) => {
-    if (!attached) deliverTo(page, app);
+    if (!attached) deliverTo(page, app, replay);
     attached = true;
     return app.sendLine(line);
   });
@@ -49,6 +79,8 @@ const connect = async (page: Page, app: App, { path = "/", label = "main" }: Win
   await page.locator('main[data-connected="true"]').waitFor();
   return {
     barRequests: () => page.evaluate(() => window.speechifyBarRequests),
+    replayHeld: () => replay?.held ?? Promise.resolve(),
+    releaseReplay: () => replay?.release(),
   };
 };
 

@@ -8,9 +8,9 @@ import {
   Recognizer,
 } from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
-import { serve } from "@speechify/sidecar/serve";
+import { serve } from "../../../apps/sidecar/src/serve.ts";
 import {
-  type Cause,
+  Cause,
   Deferred,
   Effect,
   Exit,
@@ -32,6 +32,7 @@ const encodeLine = Schema.encodeSync(CommandLine);
 const apart = 1_000;
 const quick = 100;
 const deadline = "2 minutes";
+const deadlineMillis = 120_000;
 
 export interface AppOptions extends MachineOptions {
   readonly data?: string;
@@ -84,6 +85,7 @@ export const startApp = async (options: AppOptions = {}) => {
     Effect.ensuring(Deferred.succeed(exited, undefined)),
   );
   const fiber = Effect.runFork(Effect.orDie(program));
+  const exitedEarly = Effect.runPromise(Deferred.await(exited));
 
   const nextEvent = Queue.take(events).pipe(
     Effect.flatMap((event) =>
@@ -111,17 +113,25 @@ export const startApp = async (options: AppOptions = {}) => {
     Effect.runPromise(Queue.offer(stdin, `${line}\n`).pipe(Effect.asVoid));
   const send = (command: Command) => sendLine(encodeLine(command));
 
-  const answerTo = (id: string) =>
-    new Promise<Message>((resolve) => {
-      const listener = () => {
-        const found = messages.find((message) => "id" in message && message.id === id);
-        if (found === undefined) return;
-        listeners.delete(listener);
-        resolve(found);
+  const answerTo = (id: string) => {
+    const find = () => messages.find((message) => "id" in message && message.id === id);
+    const stops: Array<() => void> = [];
+    const answered = new Promise<Message>((resolve) => {
+      const listener: Listener = () => {
+        const found = find();
+        if (found !== undefined) resolve(found);
       };
       listeners.add(listener);
-      listener();
+      stops.push(() => listeners.delete(listener));
+      listener("");
     });
+    const gaveUp = new Promise<never>((_, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no answer to ${id}`)), deadlineMillis);
+      stops.push(() => clearTimeout(timer));
+      void exitedEarly.then(() => reject(new Error(`the sidecar exited before answering ${id}`)));
+    });
+    return Promise.race([answered, gaveUp]).finally(() => stops.forEach((stop) => stop()));
+  };
 
   const key = (phase: "down" | "up", which: Key, after: number) =>
     perform(machine.key(phase, which, after));
@@ -143,8 +153,10 @@ export const startApp = async (options: AppOptions = {}) => {
   let closing: Promise<void> | undefined;
   const shutDown = async () => {
     await Effect.runPromise(Queue.end(stdin));
-    await perform(Fiber.await(fiber));
+    const ended = await perform(Fiber.await(fiber));
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    if (Exit.isFailure(ended) && !Cause.hasInterruptsOnly(ended.cause))
+      throw new Error(`the sidecar failed: ${Cause.pretty(ended.cause)}`);
   };
   const close = () => (closing ??= shutDown());
 
@@ -162,7 +174,7 @@ export const startApp = async (options: AppOptions = {}) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    exited: Effect.runPromise(Deferred.await(exited)),
+    exited: exitedEarly,
     waitFor,
     failure,
     eventsSoFar: () => perform(Queue.clear(events)),
