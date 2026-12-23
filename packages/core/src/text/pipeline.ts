@@ -91,8 +91,12 @@ const polishing =
 const stagesFor = (
   rules: ReadonlyArray<NamedStage>,
   polish: NamedStage,
-  { cleanup, terms }: TextChoices,
-) => [...(terms.length > 0 ? [respelling] : []), ...(cleanup ? rules : []), polish];
+  { cleanup, terms, polish: server }: TextChoices,
+) => [
+  ...(terms.length > 0 ? [respelling] : []),
+  ...(cleanup ? rules : []),
+  ...(server === undefined ? [] : [polish]),
+];
 
 const applyStage = (choices: TextChoices) => (cleaned: Cleaned, stage: NamedStage) =>
   stage.run(cleaned.text, choices).pipe(
