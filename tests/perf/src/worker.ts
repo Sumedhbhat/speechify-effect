@@ -84,7 +84,7 @@ await app.waitFor("Loading");
 const started = read();
 await app.waitFor("Ready");
 const loaded = read();
-await reply({ start: started, load: between(started, loaded), memory: memory() });
+await reply({ start: started, load: between(started, loaded) });
 
 if (process.argv.includes("--cold")) {
   process.exit(0);
