@@ -58,10 +58,7 @@ export const layer = (modelPath: string) =>
       const oneAtATime = yield* Semaphore.make(1);
       const reserved = { stream: streamWith(session), transcribe: transcribeWith(session) };
       return {
-        reserve: Effect.as(
-          Effect.acquireRelease(oneAtATime.take(1), () => oneAtATime.release(1)),
-          reserved,
-        ),
+        reserve: Effect.as(oneAtATime.takeScoped(1), reserved),
       };
     }),
   );

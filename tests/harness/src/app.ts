@@ -81,6 +81,7 @@ export const startApp = async (options: AppOptions = {}) => {
     const message = decodeLine(line);
     messages.push(message);
     if (message._tag === "Numbered") Queue.offerUnsafe(events, message.event);
+    if (message._tag === "Numbered" && message.event._tag === "Heard") machine.heardOnce();
     listeners.forEach((listener) => listener(line));
   };
 

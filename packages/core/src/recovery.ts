@@ -1,7 +1,7 @@
 import { Clock, Effect } from "effect";
 import { entryFor, Library } from "./library.ts";
 import { Feedback } from "./platform.ts";
-import { Recognizer, type Reserved } from "./recognizer.ts";
+import { Recognizer } from "./recognizer.ts";
 import { TextPipeline } from "./text/pipeline.ts";
 import { transcribeRecording } from "./transcription.ts";
 import type { LeftOver } from "./unfinished.ts";
@@ -28,12 +28,15 @@ export const keepInHistory = (text: string, recorded: Recorded | undefined) =>
     yield* recorded?.forget ?? Effect.void;
   }).pipe(Effect.catch((error) => failed(`could not save the dictation: ${error.message}`)));
 
-const writeDown = (reserved: Reserved) => (leftOver: LeftOver) =>
+const writeDown = (leftOver: LeftOver) =>
   Effect.gen(function* () {
     const library = yield* Library;
     if (yield* library.hasRecorded(leftOver.name)) return yield* leftOver.forget;
+    const recognizer = yield* Recognizer;
     const pipeline = yield* TextPipeline;
-    const heard = yield* transcribeRecording(reserved, yield* leftOver.read);
+    const eachPiece = (audio: Float32Array) =>
+      Effect.scoped(Effect.flatMap(recognizer.reserve, (reserved) => reserved.transcribe(audio)));
+    const heard = yield* transcribeRecording(eachPiece, yield* leftOver.read);
     const settings = yield* library.settings;
     const terms = yield* library.vocabulary;
     const { text } =
@@ -48,9 +51,4 @@ const writeDown = (reserved: Reserved) => (leftOver: LeftOver) =>
   );
 
 export const recover = (leftOver: ReadonlyArray<LeftOver>) =>
-  Effect.gen(function* () {
-    if (leftOver.length === 0) return;
-    const recognizer = yield* Recognizer;
-    const reserved = yield* recognizer.reserve;
-    yield* Effect.forEach(leftOver, writeDown(reserved), { discard: true });
-  }).pipe(Effect.scoped);
+  Effect.forEach(leftOver, writeDown, { discard: true });

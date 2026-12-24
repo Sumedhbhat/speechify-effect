@@ -39,7 +39,7 @@ const dictate = async (app: App, heard: ReturnType<typeof heardCounter>, index: 
   const chunks = chunkCount(samples(clip));
   heard.reset();
   const pressed = read();
-  const release = await app.pressAndHold(clip);
+  const release = await app.pressAndHold(clip, "RightShift", { pace: "lockstep" });
   await heard.atLeast(chunks);
   const caughtUp = read();
   await release();

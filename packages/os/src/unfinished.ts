@@ -1,6 +1,14 @@
 import { describe, type Kept, PlatformError, sampleRate, Unfinished } from "@speechify/core";
 import { Effect, Layer } from "effect";
-import { type FileHandle, mkdir, open, readdir, readFile, unlink } from "node:fs/promises";
+import {
+  type FileHandle,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  truncate,
+  unlink,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 const folder = "unfinished";
@@ -63,14 +71,27 @@ const samplesIn = (bytes: Buffer) => {
   return new Float32Array();
 };
 
+const emptied = (path: string) =>
+  attempt(`emptying ${path}`, () => truncate(path, headerBytes)).pipe(Effect.ignore);
+
 const remove = (path: string) =>
   attempt(`deleting ${path}`, () => unlink(path)).pipe(
     Effect.catch((error) =>
       error.message.includes("ENOENT")
         ? Effect.void
-        : Effect.logWarning("could not delete a written-down recording", error.message),
+        : Effect.andThen(
+            emptied(path),
+            Effect.logWarning("could not delete a written-down recording", error.message),
+          ),
     ),
   );
+
+const writeAll = async (file: FileHandle, bytes: Buffer, position: number) => {
+  for (let done = 0; done < bytes.length;) {
+    const { bytesWritten } = await file.write(bytes, done, bytes.length - done, position + done);
+    done += bytesWritten;
+  }
+};
 
 const createFree = async (dir: string) => {
   const stamp = Date.now();
@@ -97,11 +118,11 @@ const keptIn = (name: string, path: string, file: FileHandle) => {
     append: (audio) =>
       attempt(`keeping ${path}`, async () => {
         const bytes = pcm(audio);
-        await file.write(bytes, 0, bytes.length, headerBytes + written);
+        await writeAll(file, bytes, headerBytes + written);
         written += bytes.length;
         const { riff, data } = sizes(written);
-        await file.write(riff, 0, 4, 4);
-        await file.write(data, 0, 4, 40);
+        await writeAll(file, riff, 4);
+        await writeAll(file, data, 40);
       }),
     forget: Effect.andThen(closed, remove(path)),
   };
@@ -114,7 +135,12 @@ const begin = (dir: string) =>
     const { kept } = yield* Effect.acquireRelease(
       attempt(`starting a recording in ${dir}`, async () => {
         const { name, path, file } = await createFree(dir);
-        await file.write(header(), 0, headerBytes, 0);
+        try {
+          await writeAll(file, header(), 0);
+        } catch (cause) {
+          await file.close();
+          throw cause;
+        }
         return keptIn(name, path, file);
       }),
       ({ closed }) => closed,

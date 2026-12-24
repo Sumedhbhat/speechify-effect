@@ -42,7 +42,8 @@ export const run = Effect.gen(function* () {
     const dictation = yield* Ref.updateAndGet(pressed, (count) => count + 1);
     yield* Ref.set(active, Option.some(released));
     const choices = { cleanup: settings.cleanup, terms, ...(polish ? { polish } : {}) };
-    yield* dictate({ dictation, released, before, turn, choices }).pipe(
+    const endedEarly = forget(released);
+    yield* dictate({ dictation, released, before, turn, choices, endedEarly }).pipe(
       Effect.catch((error) =>
         Effect.andThen(
           forget(released),

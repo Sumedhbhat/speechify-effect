@@ -26,7 +26,7 @@ const joined = (parts: ReadonlyArray<Float32Array>) => {
   return whole;
 };
 
-const writing = (reserved: Reserved, report: Report) => {
+const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
   let said = "";
   let pending: Array<Float32Array> = [];
   let waiting = 0;
@@ -39,10 +39,9 @@ const writing = (reserved: Reserved, report: Report) => {
   const withSaid = (live: Transcript): Transcript => {
     if (said === "") return live;
     const committed = live.committed.trim();
-    return {
-      committed: committed === "" ? said : `${said} ${committed}`,
-      tentative: live.tentative,
-    };
+    if (committed !== "") return { committed: `${said} ${committed}`, tentative: live.tentative };
+    const tentative = live.tentative.trim();
+    return { committed: said, tentative: tentative === "" ? "" : ` ${tentative}` };
   };
 
   const front = (count: number) => {
@@ -99,9 +98,9 @@ const writing = (reserved: Reserved, report: Report) => {
       return "ended" as const;
     });
 
-  const stream = (heard: Heard) =>
+  const stream = (heard: Heard, open: Reserved["stream"]) =>
     Effect.gen(function* () {
-      const streaming = yield* reserved.stream;
+      const streaming = yield* open;
       let fed = 0;
       while (true) {
         if (fed >= segment && waiting >= hold) {
@@ -127,7 +126,7 @@ const writing = (reserved: Reserved, report: Report) => {
     Effect.gen(function* () {
       const began = yield* Clock.currentTimeMillis;
       const audio = take(cut);
-      if (audio.length >= shortestPiece && !isSilent(audio)) add(yield* reserved.transcribe(audio));
+      if (audio.length >= shortestPiece && !isSilent(audio)) add(yield* transcribeOffline(audio));
       return (yield* Clock.currentTimeMillis) - began;
     });
 
@@ -168,19 +167,25 @@ const writing = (reserved: Reserved, report: Report) => {
 
 export const transcribe = (reserved: Reserved, heard: Heard, report: Report) =>
   Effect.gen(function* () {
-    const work = writing(reserved, report);
+    const work = writing(reserved.transcribe, report);
     let ending: Ending = "keptUp";
     while (true) {
-      ending = ending === "behind" ? yield* work.catchUp(heard) : yield* work.stream(heard);
+      ending =
+        ending === "behind"
+          ? yield* work.catchUp(heard)
+          : yield* work.stream(heard, reserved.stream);
       if (ending === "behind") yield* Effect.logInfo("the speech model fell behind; catching up");
       if (ending === "endedBehind") yield* work.transcribeRest;
       if (ending === "ended" || ending === "endedBehind") return work.said();
     }
   });
 
-export const transcribeRecording = (reserved: Reserved, audio: Float32Array) =>
+export const transcribeRecording = (
+  transcribeOffline: Reserved["transcribe"],
+  audio: Float32Array,
+) =>
   Effect.gen(function* () {
-    const work = writing(reserved, () => Effect.void);
+    const work = writing(transcribeOffline, () => Effect.void);
     work.start(audio);
     yield* work.transcribeRest;
     return work.said();

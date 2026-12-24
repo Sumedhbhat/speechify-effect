@@ -16,6 +16,7 @@ export interface Press {
   readonly before: Deferred.Deferred<void>;
   readonly turn: Deferred.Deferred<void>;
   readonly choices: TextChoices;
+  readonly endedEarly: Effect.Effect<void>;
 }
 
 const listen = (heard: Heard, dictation: number) =>
@@ -79,7 +80,7 @@ export const dictate = (press: Press) =>
     const written = yield* Deferred.make<string>();
     const ending = yield* Effect.raceFirst(
       Deferred.await(press.released),
-      Effect.as(Deferred.await(keeper.capped), "finish" as const),
+      Effect.as(Effect.andThen(Deferred.await(keeper.capped), press.endedEarly), "finish" as const),
     );
     yield* Effect.gen(function* () {
       if (ending === "cancel") {
