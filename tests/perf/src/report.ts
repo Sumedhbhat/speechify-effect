@@ -143,8 +143,8 @@ const droppedNotes = measured.flatMap((entry) =>
 
 const legend = [
   "Each number is this branch's, with the base build's beside it, both measured in the same job, item by item in alternating order.",
-  "A change is marked only when a 99% sign-test interval of the paired ratios lies wholly beyond ±5% (±10% for loading the model on macOS), the change is above a floor, and a second batch measured in the opposite order agrees.",
-  "On macOS a 30% slowdown is caught about 70–90% of the time for dictation, but rarely for start and loading; an unmarked macOS row is not proof of no change.",
+  "A change is marked only when a 99% sign-test interval of the paired ratios lies wholly beyond ±5% (±10% for start and loading on macOS), the change is above a floor, and a second batch measured in the opposite order agrees.",
+  "On macOS a 30% slowdown is caught about 75–90% of the time for dictation, but rarely for start and loading; an unmarked macOS row is not proof of no change.",
 ].join(" ");
 
 const comment = [

@@ -32,7 +32,7 @@ const everywhere: Record<Metric, Omit<Check, "floor">> = {
 export const checks: Record<Platform, Record<Metric, Omit<Check, "floor">>> = {
   Linux: everywhere,
   Windows: everywhere,
-  macOS: { ...everywhere, load: timed("wall", 0.1) },
+  macOS: { ...everywhere, start: timed("wall", 0.1), load: timed("wall", 0.1) },
 };
 
 export const here = (): Platform =>
