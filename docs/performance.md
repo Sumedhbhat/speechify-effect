@@ -30,7 +30,7 @@ Each pair gives a ratio, branch over base. A row is marked ⚠️ slower or 🟢
 - The median difference is larger than a floor (20 ms for start and loading, 10 ms per clip, 1 ms per polishing pass, 10 MB).
 - A second batch, measured with the order reversed, marks the same row the same way. It only runs when the first batch marks something.
 
-Thresholds are ±5% on every platform. Each cell shows the branch's number with the base build's beside it and the estimated change; the job summary has the intervals behind every mark.
+The threshold is ±5% on every platform, except loading the model on macOS, which needs ±10% to stay free of false marks. Each cell shows the branch's number with the base build's beside it and the estimated change; the job summary has the intervals behind every mark.
 
 ## The baseline on nightly releases
 
@@ -40,7 +40,24 @@ On `main`, the jobs measure the commit on its own, and `release.yml` attaches th
 
 `.github/workflows/perf-calibrate.yml` checks the gate itself. It measures the program against a second copy of itself, which must never be marked, and against a copy made 30% slower with `tests/perf/canary.patch`, which should be. `tests/perf/src/calibrate.ts` turns those runs into the rates below by resampling each job's pairs.
 
-CALIBRATION_RESULTS
+These results come from calibration run 2 (6 jobs on Linux, 6 on Windows and 6 on macOS) with the rule above. Each job's pairs were resampled 300 times. "False" is how often the program was marked against itself. "Caught" is how often the slower copy was marked slower after the confirming batch. The canary never made a row look faster.
+
+| Row                        | Linux false | Linux caught | Windows false | Windows caught | macOS false | macOS caught |
+| -------------------------- | ----------: | -----------: | ------------: | -------------: | ----------: | -----------: |
+| Sidecar start              |          0% |         100% |            0% |           100% |          0% |          21% |
+| Load the speech model      |          0% |         100% |            0% |            79% |          0% |          13% |
+| Keep up while you speak    |          0% |         100% |            0% |           100% |          0% |          87% |
+| Key release to pasted text |          0% |         100% |            0% |           100% |          0% |          71% |
+| Polish                     |          0% |         100% |            0% |           100% |          0% |          53% |
+| Peak memory                |          0% |         100% |            0% |           100% |          0% |         100% |
+
+The canary adds about 30% to every timed row, more to loading the model (+44% to +76%, because it also allocates memory there) and about 20% to peak memory.
+
+The old gate caught a 30% slowdown in time to text about 20% of the time on macOS. Taking turns item by item lifts that to 71–87%, because the runner's speed drifts by hundreds of milliseconds over a job but very little within a few seconds. What is still weak on macOS:
+
+- Start and loading come from ten cold starts, and every one of them has to agree, so only large changes are marked there.
+- The macOS runners are virtual machines that don't expose hardware counters, so instruction counts read zero. CPU time was measured too, and it catches less than wall time, because transcription spreads its work over several threads.
+- An unmarked row on macOS is not evidence that nothing changed. Linux and Windows are the platforms to trust for moderate changes.
 
 ## Running it yourself
 

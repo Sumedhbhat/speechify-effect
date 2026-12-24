@@ -20,31 +20,19 @@ export interface Check extends Rule {
 
 const timed = (clock: Clock, threshold: number) => ({ clock, threshold, confidence: 0.99 });
 
+const everywhere: Record<Metric, Omit<Check, "floor">> = {
+  start: timed("wall", 0.05),
+  load: timed("wall", 0.05),
+  listen: timed("wall", 0.05),
+  release: timed("wall", 0.05),
+  polish: timed("wall", 0.05),
+  memory: timed("mb", 0.05),
+};
+
 export const checks: Record<Platform, Record<Metric, Omit<Check, "floor">>> = {
-  Linux: {
-    start: timed("wall", 0.05),
-    load: timed("wall", 0.05),
-    listen: timed("wall", 0.05),
-    release: timed("wall", 0.05),
-    polish: timed("wall", 0.05),
-    memory: timed("mb", 0.05),
-  },
-  Windows: {
-    start: timed("wall", 0.05),
-    load: timed("wall", 0.05),
-    listen: timed("wall", 0.05),
-    release: timed("wall", 0.05),
-    polish: timed("wall", 0.05),
-    memory: timed("mb", 0.05),
-  },
-  macOS: {
-    start: timed("wall", 0.1),
-    load: timed("wall", 0.1),
-    listen: timed("wall", 0.1),
-    release: timed("wall", 0.1),
-    polish: timed("wall", 0.1),
-    memory: timed("mb", 0.05),
-  },
+  Linux: everywhere,
+  Windows: everywhere,
+  macOS: { ...everywhere, load: timed("wall", 0.1) },
 };
 
 export const here = (): Platform =>
