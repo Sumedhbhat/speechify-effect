@@ -41,4 +41,4 @@ export const between = (start: Reading, end: Reading): Reading =>
     }),
   );
 
-export const memory = (): Reading => ({ mb: process.memoryUsage.rss() / 2 ** 20 });
+export const memory = (): Reading => ({ mb: process.resourceUsage().maxRSS / 1024 });

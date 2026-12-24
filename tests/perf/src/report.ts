@@ -28,7 +28,7 @@ const labels: Record<Metric, string> = {
   listen: "Keep up while you speak, 8 clips",
   release: "Key release to pasted text, 8 clips",
   polish: "Polish with the language model, 8 texts",
-  memory: "Memory while dictating",
+  memory: "Peak memory, loaded and one dictation",
 };
 
 const markText: Record<Mark, string> = {
@@ -79,10 +79,12 @@ const shown = (metric: Metric, value: number | undefined) => {
   return value >= 10_000 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`;
 };
 
-const change = (verdict: Verdict) =>
-  Number.isFinite(verdict.ratio)
-    ? `${verdict.ratio >= 1 ? "+" : "−"}${Math.abs((verdict.ratio - 1) * 100).toFixed(1)}%`
+const percent = (ratio: number) =>
+  Number.isFinite(ratio) && ratio > 0
+    ? `${ratio >= 1 ? "+" : "−"}${Math.abs((ratio - 1) * 100).toFixed(1)}%`
     : "";
+
+const change = (verdict: Verdict) => percent(verdict.ratio);
 
 const displayClock = (metric: Metric) => (metric === "memory" ? "mb" : "wall");
 
@@ -162,7 +164,7 @@ const comment = [
 const describe = (verdict: Verdict | undefined) =>
   verdict === undefined
     ? "–"
-    : `${change(verdict)} [${change({ ...verdict, ratio: verdict.low })}, ${change({ ...verdict, ratio: verdict.high })}] ${verdict.mark} (${verdict.pairs} pairs)`;
+    : `${percent(verdict.ratio)}, interval ${percent(verdict.low) || "open"} to ${percent(verdict.high) || "open"}: ${verdict.mark} (${verdict.pairs} pairs)`;
 
 const detail = (platform: Platform, result: Judged) =>
   metrics.map((metric) => {

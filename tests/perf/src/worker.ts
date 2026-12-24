@@ -1,11 +1,10 @@
 import { TextPipeline } from "@speechify/core";
-import { type App, clips, fakeChat, samples, startApp } from "@speechify/harness";
+import { type App, chunkCount, clips, fakeChat, samples, startApp } from "@speechify/harness";
 import { ChatLive } from "@speechify/os/chat";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { between, memory, read, type Reading } from "./counters.ts";
 import type { Order, Result } from "./protocol.ts";
 
-const chunkSamples = 2_560;
 const polishPasses = 1;
 
 const reply = (result: Result) =>
@@ -37,7 +36,7 @@ const heardCounter = (app: App) => {
 const dictate = async (app: App, heard: ReturnType<typeof heardCounter>, index: number) => {
   const clip = clips[index];
   if (clip === undefined) throw new Error(`there is no clip ${index}`);
-  const chunks = Math.ceil(samples(clip).length / chunkSamples);
+  const chunks = chunkCount(samples(clip));
   heard.reset();
   const pressed = read();
   const release = await app.pressAndHold(clip);
@@ -47,11 +46,7 @@ const dictate = async (app: App, heard: ReturnType<typeof heardCounter>, index: 
   await app.nextPaste();
   const pasted = read();
   await app.waitFor("HistorySaved");
-  return {
-    listen: between(pressed, caughtUp),
-    release: between(caughtUp, pasted),
-    memory: memory(),
-  };
+  return { listen: between(pressed, caughtUp), release: between(caughtUp, pasted) };
 };
 
 const polisher = async () => {
@@ -80,17 +75,19 @@ const polisher = async () => {
 };
 
 const app = await startApp();
+const heard = heardCounter(app);
 await app.waitFor("Loading");
 const started = read();
 await app.waitFor("Ready");
 const loaded = read();
-await reply({ start: started, load: between(started, loaded) });
 
 if (process.argv.includes("--cold")) {
+  await dictate(app, heard, 0);
+  await reply({ start: started, load: between(started, loaded), memory: memory() });
   process.exit(0);
 }
 
-const heard = heardCounter(app);
+await reply({});
 const polishing = await polisher();
 
 process.on("message", async (order: Order) => {
