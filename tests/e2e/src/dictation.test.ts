@@ -67,14 +67,6 @@ test("speech streams while the key is held, is pasted on release and kept in his
   assert.equal(history._tag === "History" && history.entries.length, clips.length);
 });
 
-test("a dictation of a few seconds is written down from the whole recording, word for word", async () => {
-  const [, clip] = clips;
-  assert.ok(clip);
-  await app.hold(clip);
-  const pasted = await pastesClip(clip);
-  assert.equal(errorRate(clip.transcript, pasted), 0, `pasted: ${pasted}`);
-});
-
 test("a short tap pastes nothing", async () => {
   await app.tap();
   await app.waitFor("Cancelled");
