@@ -14,21 +14,29 @@ const loadOn = (modelPath: string, options?: ModelOptions) =>
     (loaded) => Effect.sync(() => loaded.dispose()),
   );
 
+const deviceOf = (model: TranscribeModel) => {
+  try {
+    return model.device.description;
+  } catch {
+    return "unknown";
+  }
+};
+
 const loadModel = (modelPath: string) =>
   loadOn(modelPath).pipe(
     Effect.catch((error) =>
       Effect.andThen(
         Effect.logWarning(
-          "the speech model could not be loaded on the best device, so it runs on the processor",
+          "the speech model could not be loaded on the best device; trying the processor",
           error.message,
         ),
-        loadOn(modelPath, { backend: "cpu" }),
+        loadOn(modelPath, { backend: "cpu" }).pipe(Effect.catch(() => Effect.fail(error))),
       ),
     ),
     Effect.tap((model) =>
       Effect.logInfo("the speech model is loaded", {
         backend: model.backend,
-        device: model.device.description,
+        device: deviceOf(model),
       }),
     ),
   );

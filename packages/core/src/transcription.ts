@@ -156,7 +156,8 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
   });
 
   const transcribeAll = Effect.gen(function* () {
-    yield* transcribePiece(waiting);
+    const audio = take(waiting);
+    if (audio.length > 0) add(yield* transcribeOffline(audio));
     yield* report(withSaid(nothingLive));
   });
 
