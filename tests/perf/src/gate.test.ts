@@ -76,11 +76,11 @@ const samplesFor = (slower: Partial<Record<Metric, number>>): Array<Sample> =>
           {
             side,
             batch,
-            phase: "warm",
+            phase: "cold",
             pair,
-            item: `clip ${pair % 4}`,
+            item: "start",
             metric: "memory",
-            reading: { mb: 700 },
+            reading: { mb: 700 + pair },
           },
         ];
       }).flat(),

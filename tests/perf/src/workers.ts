@@ -2,6 +2,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { join } from "node:path";
 import type { Order, Result } from "./protocol.ts";
 
+const patienceMillis = 120_000;
+
 export interface Worker {
   readonly next: () => Promise<Result>;
   readonly ask: (order: Order) => Promise<Result>;
@@ -25,12 +27,19 @@ export const startWorker = (dir: string, cold: boolean): Worker => {
   const next = () => {
     const ready = results.shift();
     if (ready) return Promise.resolve(ready);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
       new Promise<Result>((take) => waiting.push(take)),
       exited.then((code): Result => {
         throw new Error(`the program in ${dir} stopped with ${code}`);
       }),
-    ]);
+      new Promise<Result>((_, reject) => {
+        timer = setTimeout(() => {
+          child.kill();
+          reject(new Error(`the program in ${dir} did not answer within two minutes`));
+        }, patienceMillis);
+      }),
+    ]).finally(() => clearTimeout(timer));
   };
   return {
     next,
@@ -39,7 +48,7 @@ export const startWorker = (dir: string, cold: boolean): Worker => {
       return next();
     },
     quit: async () => {
-      if (child.exitCode === null && child.connected) child.send({ do: "quit" });
+      if (child.exitCode === null && child.connected) child.send({ do: "quit" }, () => undefined);
       await exited;
     },
   };

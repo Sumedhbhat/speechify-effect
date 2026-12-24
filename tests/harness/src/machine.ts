@@ -33,8 +33,10 @@ interface Playing {
 
 type Turn = Playing | { readonly failure: string };
 
+export const chunkCount = (audio: Float32Array) => Math.ceil(audio.length / chunkSamples);
+
 const chunks = (audio: Float32Array) =>
-  Array.from({ length: Math.ceil(audio.length / chunkSamples) }, (_, i) =>
+  Array.from({ length: chunkCount(audio) }, (_, i) =>
     audio.subarray(i * chunkSamples, (i + 1) * chunkSamples),
   );
 

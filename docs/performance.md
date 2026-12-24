@@ -1,0 +1,58 @@
+# Performance
+
+Every pull request that changes the program is measured against the build it would merge into, on Linux, macOS and Windows. The result is a comment on the pull request. It never fails CI.
+
+## What is measured
+
+Each number comes from the real program, started by the test harness in `tests/harness` with the keyboard, microphone, clipboard and data folder swapped for test versions. No audio device is used.
+
+| Row                                     | What it is                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidecar start                           | From the moment the process starts until it begins loading the speech model.                                                              |
+| Load the speech model                   | From `Loading` to `Ready`.                                                                                                                |
+| Keep up while you speak, 8 clips        | From the key going down until the live text has caught up with each recorded clip, added up over the eight fixture clips.                 |
+| Key release to pasted text, 8 clips     | From the key coming up until the text is pasted, added up over the eight clips. This is the wait a user feels.                            |
+| Polish with the language model, 8 texts | Cleaning and polishing the eight transcripts through the real text pipeline and chat client, against the fake chat server in the harness. |
+| Peak memory, loaded and one dictation   | The process's peak resident memory after loading the model and dictating one clip, in each of the cold starts.                            |
+
+## How a pull request is compared
+
+The `Performance` jobs in `.github/workflows/ci.yml` run `tests/perf/src/measure.ts`, which:
+
+1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness.
+2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and the three packages, and the exact version of every package they load. A pull request that changes only tests, docs or CI is not measured.
+3. Starts each build from cold ten times, alternating which goes first, for the start, model-load and memory rows.
+4. Starts one long-lived process per build and hands them the same work one item at a time: one clip, then one polishing pass, and so on, four times over. The order alternates `AB BA AB …`, so each pair of items runs seconds apart on the same machine and slow drift in the runner's speed cancels out.
+
+Each pair gives a ratio, branch over base. A row is marked ⚠️ slower or 🟢 faster only when all of these hold:
+
+- A 99% confidence interval for the median ratio lies wholly beyond the row's threshold. The interval comes from the sign test, so it assumes nothing about the shape of the noise, and a few slow outliers can't move it.
+- The median difference is larger than a floor (20 ms for start and loading, 10 ms per clip, 1 ms per polishing pass, 10 MB).
+- A second batch, measured with the order reversed, marks the same row the same way. It only runs when the first batch marks something.
+
+Thresholds are ±5% on every platform. Each cell shows the branch's number with the base build's beside it and the estimated change; the job summary has the intervals behind every mark.
+
+## The baseline on nightly releases
+
+On `main`, the jobs measure the commit on its own, and `release.yml` attaches the numbers to the nightly release as `performance.json`. Pull requests compare with a base build measured in the same job, not with the nightly, because runners of the same type differ by more than the changes worth catching. The nightly numbers appear in the comment only when the base build can't be run with the branch's harness.
+
+## How trustworthy it is
+
+`.github/workflows/perf-calibrate.yml` checks the gate itself. It measures the program against a second copy of itself, which must never be marked, and against a copy made 30% slower with `tests/perf/canary.patch`, which should be. `tests/perf/src/calibrate.ts` turns those runs into the rates below by resampling each job's pairs.
+
+CALIBRATION_RESULTS
+
+## Running it yourself
+
+```sh
+node tests/perf/src/measure.ts --side head=. --side base=main --out .build/perf/results/samples-Linux.jsonl
+node tests/perf/src/report.ts
+```
+
+Name the samples file after your platform (`Linux`, `macOS` or `Windows`). The report is in `.build/perf/report`. Both builds and the model need about 2 GB of memory.
+
+To recalibrate after changing the rule, push to a `perf-calibration/` branch, download the artifacts and run:
+
+```sh
+node tests/perf/src/calibrate.ts <artifact folder>
+```
