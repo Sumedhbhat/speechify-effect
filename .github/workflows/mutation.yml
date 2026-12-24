@@ -1,0 +1,82 @@
+name: Mutation testing
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      mutate:
+        description: Files to mutate, as comma-separated globs. Empty means everything in the config.
+        required: false
+        default: ""
+      fresh:
+        description: Ignore the results of the last run and test every mutant again.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mutate:
+    name: Mutate and run the behavioural tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.21.0"
+      - name: Install packages
+        run: bun install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/models
+          key: models-${{ hashFiles('packages/core/src/models.ts') }}
+      - name: Restore the last run's results
+        if: ${{ !inputs.fresh }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mutation/incremental.json
+          key: mutation-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            mutation-${{ github.ref_name }}-
+            mutation-main-
+      - name: Run Stryker
+        working-directory: tests/mutation
+        env:
+          MUTATE: ${{ inputs.mutate }}
+        run: |
+          if [ -n "$MUTATE" ]; then
+            bun run mutate --concurrency 4 --mutate "$MUTATE"
+          else
+            bun run mutate --concurrency 4
+          fi
+      - name: Save this run's results
+        if: ${{ always() && inputs.mutate == '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mutation/incremental.json
+          key: mutation-${{ github.ref_name }}-${{ github.sha }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutation-report
+          path: |
+            .build/mutation/report.html
+            .build/mutation/report.json
+          if-no-files-found: warn
+          retention-days: 30

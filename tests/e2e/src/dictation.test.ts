@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 const mostWordsWrong = 0.15;
+const shortestPressMillis = 300;
 
 let app: App;
 
@@ -69,6 +70,19 @@ test("a short tap pastes nothing", async () => {
   await app.tap();
   await app.waitFor("Cancelled");
   assert.deepEqual(await app.pastesSoFar(), []);
+});
+
+test("a press counts from 300 ms, and a moment shorter is dropped", async () => {
+  const [clip] = clips;
+  assert.ok(clip);
+  await app.hold(clip, "RightShift", shortestPressMillis - 1);
+  assert.equal(await app.ending(), "Cancelled");
+  assert.deepEqual(await app.pastesSoFar(), []);
+  await app.hold(clip, "RightShift", shortestPressMillis);
+  assert.equal(await app.ending(), "Finished");
+  const pasted = await app.nextPaste();
+  assert.ok(errorRate(clip.transcript, pasted) <= mostWordsWrong, `pasted: ${pasted}`);
+  await app.waitFor("Timed");
 });
 
 test("a second press while the first is still finishing is not lost, and each paste is timed once", async () => {

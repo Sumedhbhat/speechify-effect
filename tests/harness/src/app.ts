@@ -101,6 +101,16 @@ export const startApp = async (options: AppOptions = {}) => {
       ),
     );
 
+  const ending = () =>
+    perform(
+      nextEvent.pipe(
+        Effect.repeat({
+          until: (event) => event._tag === "Finished" || event._tag === "Cancelled",
+        }),
+        Effect.map((event) => event._tag),
+      ),
+    );
+
   const failure = () =>
     perform(
       Queue.take(events).pipe(
@@ -141,12 +151,12 @@ export const startApp = async (options: AppOptions = {}) => {
     await key("up", which, quick);
   };
 
-  const hold = async (clip: Clip, which: Key = "RightShift") => {
+  const hold = async (clip: Clip, which: Key = "RightShift", heldFor = apart) => {
     const played = await perform(machine.play(samples(clip)));
     await key("down", which, apart);
     await perform(Deferred.await(played));
     const heard = await perform(Queue.clear(events));
-    await key("up", which, apart);
+    await key("up", which, heldFor);
     return heard;
   };
 
@@ -176,6 +186,7 @@ export const startApp = async (options: AppOptions = {}) => {
     },
     exited: exitedEarly,
     waitFor,
+    ending,
     failure,
     eventsSoFar: () => perform(Queue.clear(events)),
     hold,

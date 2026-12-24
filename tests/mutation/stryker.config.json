@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": ["./tests/mutation/node_modules/@stryker-mutator/tap-runner/dist/src/index.js"],
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": ["tests/e2e/src/*.test.ts"],
+    "nodeArgs": ["--test-reporter=tap", "-r", "{{hookFile}}", "{{testFile}}"]
+  },
+  "mutate": [
+    "packages/core/src/**/*.ts",
+    "packages/os/src/**/*.ts",
+    "packages/transcribe-cpp/src/**/*.ts",
+    "apps/sidecar/src/**/*.ts"
+  ],
+  "inPlace": true,
+  "coverageAnalysis": "perTest",
+  "ignoreStatic": true,
+  "concurrency": 2,
+  "timeoutMS": 10000,
+  "incremental": true,
+  "incrementalFile": ".build/mutation/incremental.json",
+  "tempDirName": ".build/mutation/tmp",
+  "reporters": ["html", "json", "clear-text", "progress"],
+  "htmlReporter": { "fileName": ".build/mutation/report.html" },
+  "jsonReporter": { "fileName": ".build/mutation/report.json" },
+  "thresholds": { "high": 80, "low": 60, "break": null }
+}
