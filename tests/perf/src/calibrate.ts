@@ -30,9 +30,7 @@ const jobs: Array<Job> = positionals.flatMap((dir) =>
     .filter((file) => /samples-.*\.jsonl$/.test(file))
     .map((file) => ({
       os: basename(file).split("-")[1] ?? "unknown",
-      samples: readSamples(join(dir, file)).samples.filter(
-        (sample) => sample.metric !== "memory" || sample.phase === "warm",
-      ),
+      samples: readSamples(join(dir, file)).samples,
     })),
 );
 
