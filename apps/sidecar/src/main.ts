@@ -1,7 +1,7 @@
 import { NodeStdio } from "@effect/platform-node-shared";
 import { runMain } from "@effect/platform-node-shared/NodeRuntime";
-import { inMemoryLibrary } from "@speechify/core";
-import { ChatLive, Desktop, LibraryIn, ModelsIn } from "@speechify/os";
+import { inMemoryLibrary, keptNowhere } from "@speechify/core";
+import { ChatLive, Desktop, LibraryIn, ModelsIn, UnfinishedIn } from "@speechify/os";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Config, Effect, Layer, References, Runtime } from "effect";
 import { serve } from "./serve.ts";
@@ -9,7 +9,7 @@ import { serve } from "./serve.ts";
 const program = Effect.gen(function* () {
   const dataDir = yield* Config.NonEmptyString("SPEECHIFY_DATA");
   const modelsDir = yield* Config.NonEmptyString("SPEECHIFY_MODELS");
-  const library = LibraryIn(dataDir).pipe(
+  const library = Layer.mergeAll(LibraryIn(dataDir), UnfinishedIn(dataDir)).pipe(
     Layer.catchCause((cause) =>
       Layer.unwrap(
         Effect.as(
@@ -17,7 +17,7 @@ const program = Effect.gen(function* () {
             "the data folder could not be used, so settings, words and history are not kept",
             cause,
           ),
-          inMemoryLibrary,
+          Layer.mergeAll(inMemoryLibrary, keptNowhere),
         ),
       ),
     ),

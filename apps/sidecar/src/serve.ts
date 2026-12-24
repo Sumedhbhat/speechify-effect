@@ -3,8 +3,6 @@ import {
   describe,
   Feedback,
   type Keys,
-  Library,
-  makeRemembering,
   type Microphone,
   type Models,
   type Paste,
@@ -39,11 +37,10 @@ export const serve = <E1, E2>(
 ) =>
   Effect.gen(function* () {
     const bridge = yield* makeBridge;
-    const library = yield* Library;
     yield* bridge.announceLibrary;
     const platform = Layer.mergeAll(
       TextPipeline.layer,
-      Layer.succeed(Feedback, yield* makeRemembering(library, { report: bridge.report })),
+      Layer.succeed(Feedback, { report: bridge.report }),
     ).pipe(Layer.provideMerge(machine));
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(

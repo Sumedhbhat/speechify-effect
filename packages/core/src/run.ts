@@ -3,7 +3,9 @@ import { Chat, type ModelServer } from "./chat.ts";
 import { dictate, type Ending } from "./dictate.ts";
 import { Library, type Settings } from "./library.ts";
 import { Feedback, type KeyEvent, Keys } from "./platform.ts";
+import { recover } from "./recovery.ts";
 import { idle, step } from "./trigger.ts";
+import { Unfinished } from "./unfinished.ts";
 
 const serverFor = (settings: Settings): ModelServer | undefined =>
   settings.polish ? { url: settings.polishUrl, model: settings.polishModel } : undefined;
@@ -13,6 +15,8 @@ export const run = Effect.gen(function* () {
   const feedback = yield* Feedback;
   const library = yield* Library;
   const chat = yield* Chat;
+  const unfinished = yield* Unfinished;
+  yield* Effect.forkScoped(recover(yield* unfinished.leftOver));
   const done = yield* Deferred.make<void>();
   yield* Deferred.succeed(done, undefined);
   const lastTurn = yield* Ref.make(done);
