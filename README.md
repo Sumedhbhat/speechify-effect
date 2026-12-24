@@ -33,3 +33,4 @@ An [Nx](https://nx.dev) workspace over Bun workspaces.
 
 - **Wayland.** uiohook-napi uses X11. Under GNOME Wayland it needs `DISPLAY` (XWayland), and it only sees keys while an XWayland window has focus.
 - **Clipboard on Linux.** This needs `wl-copy`/`wl-paste` or `xclip`. Only text is saved and restored.
+- **Graphics cards.** The speech model runs on the graphics card through Vulkan (Linux, Windows) or Metal (Mac), and on the processor when there is none. CUDA is not used.
