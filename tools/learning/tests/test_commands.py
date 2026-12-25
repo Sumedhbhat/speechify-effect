@@ -26,7 +26,7 @@ def run(*argv):
 
 def test_parakeet_gets_its_settings_by_name_and_early_stops_on_training_clips_not_the_test(tmp_path, monkeypatch):
     data = dictations(tmp_path)
-    ids = [clip.id for clip in dataset.load_all(data)]
+    ids = [clip.key for clip in dataset.load_all(data)]
     selection = tmp_path / "selection.json"
     picks = [{"id": id_, "pool": "error", "weight": 1 / len(ids)} for id_ in ids[:16]]
     selection.write_text(json.dumps({"snapshot": "s", "picks": picks}))
@@ -56,10 +56,10 @@ def test_parakeet_gets_its_settings_by_name_and_early_stops_on_training_clips_no
     )
     assert seen["learning_rate"] == 2e-5 and seen["epochs"] == 4 and seen["model_name"] == "parakeet"
     split = dataset.split_by_time(dataset.labelled(dataset.load_all(data)))
-    test_ids = {clip.id for clip in split.test}
-    dev_ids = {clip.id for clip in seen["dev"]}
+    test_ids = {clip.key for clip in split.test}
+    dev_ids = {clip.key for clip in seen["dev"]}
     assert dev_ids and not dev_ids & test_ids
-    assert not dev_ids & {pick.clip.id for pick in seen["picks"]}
+    assert not dev_ids & {pick.clip.key for pick in seen["picks"]}
 
 
 def test_the_check_scores_the_quantised_file_the_app_runs_beside_the_stock_one(tmp_path, monkeypatch):

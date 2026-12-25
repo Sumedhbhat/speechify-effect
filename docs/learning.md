@@ -29,7 +29,7 @@ Before this change the app kept only the final text of each dictation. Learning 
 - the model's name and the length of the recording in milliseconds;
 - with **Keep recordings** on (the default), the name of a FLAC file in `recordings/`.
 
-`dictate` collects the samples it feeds the recognizer while you speak, and after reporting the result it hands the raw text, the model's name and the samples to the `Keeper` service. The `Keeper`'s background fiber writes the history line, sends `HistorySaved` so the History page refreshes, and then encodes the FLAC, so encoding never delays the paste. Old lines still load, because the window only reads `text`, `at` and `words`.
+`dictate` collects the samples it feeds the recognizer while you speak. Once the paste is over (or has failed), it hands the raw text, the model's name and the samples to the `Keeper` service. The `Keeper`'s background fiber writes the history line, sends `HistorySaved` so the History page refreshes, and then encodes the FLAC. Encoding runs on Node's one thread, about 0.1 s for a minute of speech, so it can't delay that paste, though it can hold up the start of a dictation begun at that moment by the same amount. Each save finishes even when the app is closing, and saves still waiting get two seconds before the shell's three-second deadline. A recording that can't be written is logged and doesn't disturb the window. Old lines still load, because the window only reads `text`, `at` and `words`.
 
 FLAC is lossless: a recording that might train a model should be at least as clean as what the model hears when you dictate. It is 0.63 times the size of WAV for speech. Opus at 24 kbps would be 0.09 times the size but lossy, which suits a later "compress old clips" step rather than the copy that is kept for training. Node has no FLAC encoder built in, and bundling a native or WebAssembly build of libFLAC into the sidecar would cost more than the encoder itself, so `packages/os/src/flac.ts` is a small one written for this, with no dependencies: 16-bit mono, fixed predictors of order 0 to 4 chosen per 4096-sample block, Rice-coded residuals, and the MD5 that lets `flac -t` verify a file. It decodes sample for sample in libFLAC (through libsndfile, which is what the Python tool reads with) and in the WebAssembly decoder the end-to-end tests use. It encodes a second of audio in about 2 ms.
 
@@ -125,18 +125,18 @@ Not verified:
 
 - Parakeet training. `train_parakeet.py` follows NeMo's API and the published Parakeet LoRA recipe, but NeMo was never installed or run here, and the layer names in `PARAKEET_TARGETS` come from NeMo's FastConformer source, not from a loaded model. Whether the merged unified `.nemo` converts unchanged is also open.
 - Any gain from LoRA on a 0.6B model, and quantisation to Q8_0, because `transcribe-quantize` is a C++ tool that wasn't built here.
-- The teacher step (`teach`) on this app's history. It shares the transcription code that the smoke run used, but it was never run on real history.
+- The teacher step (`teach`) on this app's history. It shares the transcription code that the smoke run used, but it was never run on real history. It labels only clips of 30 seconds or less, because Whisper reads 30 seconds at a time, and reports how many longer ones it skipped.
 - Syncing between two real devices. The merge is tested on files, not through a real sync tool.
 - Loading a personal GGUF in the app. The app still downloads and runs only the reference model.
 
 ## Running it
 
-See "Optional: the learning tools" in [CONTRIBUTING.md](../CONTRIBUTING.md). On the laptop with the RTX GPU, from `tools/learning` (PowerShell takes the same lines):
+See "Optional: the learning tools" in [CONTRIBUTING.md](../CONTRIBUTING.md). On the Windows laptop with the RTX GPU, in PowerShell, from `tools/learning`:
 
-```sh
-uv run speechify-learn --device laptop export --library "$APPDATA/org.sumedhbhat.speechify"
+```powershell
+uv run speechify-learn --device laptop export --library "$env:APPDATA\org.sumedhbhat.speechify"
 uv run --extra train speechify-learn --device laptop teach
-uv run speechify-learn --device laptop table --out "$APPDATA/org.sumedhbhat.speechify/learned"
+uv run speechify-learn --device laptop table --out "$env:APPDATA\org.sumedhbhat.speechify\learned"
 uv run --extra train speechify-learn select
 uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --steps 2000 --batch 8
 uv pip install "nemo-toolkit[asr]"

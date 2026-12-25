@@ -27,14 +27,6 @@ const keptIn = (app: App) =>
 const asInts = (audio: Float32Array) =>
   Array.from(audio, (sample) => Math.round(Math.max(-1, Math.min(1, sample)) * largestSample));
 
-const eventually = async (check: () => boolean) => {
-  const deadline = Date.now() + 30_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error("gave up waiting");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-};
-
 const lastHeard = (messages: ReadonlyArray<Message>, dictation: number) =>
   messages
     .flatMap((message) =>
@@ -60,14 +52,14 @@ const dictate = async (app: App, clip: Clip) => {
   return { dictation: finished.dictation, pasted };
 };
 
-const wordsOf = (text: string) => text.toLowerCase().match(/\p{L}+/gu) ?? [];
+const wordsOf = (text: string) =>
+  Array.from(text.toLowerCase().matchAll(/\p{L}+/gu), ([word]) => word);
 
-test("each dictation keeps what the model heard, its name, the length and the exact sound", async () => {
+test("each dictation keeps what the model heard, its name, the length and the exact sound, even when the app closes at once", async () => {
   const app = await startApp();
-  const decoder = new FLACDecoder();
+  const sounds = new Map<string, Float32Array>();
   try {
     await app.waitFor("Ready");
-    await decoder.ready;
     const path = await Effect.runPromise(modelPath);
     const model = basename(path, extname(path));
     for (const clip of clips.slice(0, 3)) {
@@ -80,16 +72,22 @@ test("each dictation keeps what the model heard, its name, the length and the ex
       assert.equal(kept.model, model);
       const sound = samples(clip);
       assert.equal(kept.ms, Math.floor((sound.length * 1000) / sampleRate));
-      const file = join(app.data, "recordings", kept.audio);
-      await eventually(() => existsSync(file));
-      const decoded = await decoder.decodeFile(readFileSync(file));
+      sounds.set(kept.audio, sound);
+    }
+  } finally {
+    await app.close();
+  }
+  const decoder = new FLACDecoder();
+  try {
+    await decoder.ready;
+    for (const [name, sound] of sounds) {
+      const decoded = await decoder.decodeFile(readFileSync(join(app.data, "recordings", name)));
       await decoder.reset();
       assert.equal(decoded.sampleRate, sampleRate);
       assert.deepEqual(asInts(decoded.channelData[0] ?? new Float32Array()), asInts(sound));
     }
   } finally {
     decoder.free();
-    await app.close();
   }
 });
 

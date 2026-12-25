@@ -14,7 +14,7 @@ class Entry:
     removed: bool = False
 
     def key(self) -> str:
-        return " ".join((self.heard or self.written).lower().split())
+        return " ".join((self.heard.strip() or self.written).lower().split())
 
 
 def now_millis() -> int:

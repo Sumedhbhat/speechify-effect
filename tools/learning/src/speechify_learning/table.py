@@ -138,9 +138,9 @@ def _validated(blocks: list[list[Clip]], forward: bool) -> dict[tuple[tuple[str,
     for k in range(1 if forward else 0, len(blocks)):
         others = blocks[:k] if forward else blocks[:k] + blocks[k + 1 :]
         held = blocks[k]
-        said = {clip.id: [word.core for word in words_of(clip.raw)] for clip in held}
+        said = {clip.key: [word.core for word in words_of(clip.raw)] for clip in held}
         for heard, written in _best_per_heard(mine([clip for block in others for clip in block])).items():
-            touched = [clip for clip in held if _contains(said[clip.id], heard)]
+            touched = [clip for clip in held if _contains(said[clip.key], heard)]
             if touched:
                 score[(heard, written)] += change({heard: written}, touched)
     return score

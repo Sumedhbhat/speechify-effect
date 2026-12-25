@@ -13,8 +13,10 @@ class LoraLinear(nn.Module):
         super().__init__()
         self.base = base
         self.scale = alpha / rank
-        self.down = nn.Parameter(torch.empty(rank, base.in_features, dtype=base.weight.dtype))
-        self.up = nn.Parameter(torch.zeros(base.out_features, rank, dtype=base.weight.dtype))
+        self.down = nn.Parameter(
+            torch.empty(rank, base.in_features, dtype=base.weight.dtype, device=base.weight.device)
+        )
+        self.up = nn.Parameter(torch.zeros(base.out_features, rank, dtype=base.weight.dtype, device=base.weight.device))
         nn.init.kaiming_uniform_(self.down, a=math.sqrt(5))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

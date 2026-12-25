@@ -20,19 +20,24 @@ def export(args: Namespace) -> dict:
 def teach(args: Namespace) -> dict:
     from . import train_whisper as whisper
 
-    waiting = [clip for clip in dataset.load_device(args.data, args.device) if clip.audio and not clip.target]
+    unlabelled = [clip for clip in dataset.load_device(args.data, args.device) if clip.audio and not clip.target]
+    waiting = [clip for clip in unlabelled if whisper.fits(clip)]
     processor, model = whisper.load(args.model)
     targets = {}
     for clip in waiting[: args.limit]:
         targets[clip.id] = whisper.transcribe(processor, model, [dataset.read_audio(args.data, clip)])[0]
-    return {"labelled": dataset.relabel(args.data, args.device, targets), "waiting": len(waiting)}
+    labelled = dataset.relabel(args.data, args.device, targets)
+    return {"labelled": labelled, "waiting": len(waiting), "too_long": len(unlabelled) - len(waiting)}
 
 
 def learn_table(args: Namespace) -> dict:
     clips = dataset.labelled(dataset.load_all(args.data))
     split = dataset.split_by_time(clips)
     held_table, held_stats = table.learn(split.train)
-    pairs = lambda chosen, rules: [(table.apply(rules, clip.raw), clip.target) for clip in chosen]  # noqa: E731
+
+    def pairs(chosen, rules):
+        return [(table.apply(rules, clip.raw), clip.target) for clip in chosen]
+
     low, high = table.bootstrap(held_table, split.test)
     report = {
         "clips": len(clips),
@@ -63,7 +68,7 @@ def select_subset(args: Namespace) -> dict:
     split = dataset.split_by_time(clips)
     vectors = embeddings(args.data, split.train, args.embed_model, CACHE / "embeddings")
     chosen = select(split.train, vectors, args.diverse, args.replay)
-    rows = [{"id": pick.clip.id, "pool": pick.pool, "weight": pick.weight} for pick in chosen.picks]
+    rows = [{"id": pick.clip.key, "pool": pick.pool, "weight": pick.weight} for pick in chosen.picks]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"snapshot": dataset.snapshot_hash(clips), "picks": rows}, indent=1))
     return summary(chosen)
@@ -73,7 +78,7 @@ def picks_from(data: Path, path: Path):
     from .select import Pick
 
     saved = json.loads(path.read_text())
-    by_id = {clip.id: clip for clip in dataset.load_all(data)}
+    by_id = {clip.key: clip for clip in dataset.load_all(data)}
     picks = [Pick(by_id[row["id"]], row["pool"], row["weight"], 0, 0.0) for row in saved["picks"]]
     return picks, saved["snapshot"]
 
@@ -98,10 +103,10 @@ def train(args: Namespace) -> dict:
         key = Key(model_identity(args.model), recipe.name(), snapshot)
         folder = record(args.adapters, key, {"family": "parakeet"})
         _, dev = dataset.dev_tail(dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).train)
-        held = {clip.id for clip in dev}
+        held = {clip.key for clip in dev}
         merged = parakeet.train(
             data=args.data,
-            picks=[pick for pick in picks if pick.clip.id not in held],
+            picks=[pick for pick in picks if pick.clip.key not in held],
             dev=dev,
             recipe=recipe,
             out=folder,

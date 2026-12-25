@@ -69,14 +69,19 @@ const deliver = (heard: Heard, press: Press) =>
     const { text, problems } = yield* pipeline.clean(heard.text, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
-    if (text !== "") yield* keeper.keep({ ...heard, raw: heard.text, text });
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
+    if (text === "") return;
+    yield* paste
+      .paste(text)
+      .pipe(
+        Effect.withSpan(spans.paste),
+        Effect.ensuring(keeper.keep({ ...heard, raw: heard.text, text })),
+      );
   });
 
 export const dictate = (press: Press) =>

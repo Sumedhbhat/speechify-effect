@@ -23,6 +23,10 @@ class Clip:
     duration_ms: int
     audio: str | None
 
+    @property
+    def key(self) -> str:
+        return f"{self.device}/{self.id}"
+
     def audio_path(self, data: Path) -> Path | None:
         return data / "devices" / self.device / "audio" / self.audio if self.audio else None
 
@@ -100,9 +104,12 @@ def store(data: Path, found: list[tuple[Clip, Path | None]]) -> int:
     for device in device_dirs:
         kept = {clip.id: clip for clip in load_device(data, device)}
         for clip, source in (pair for pair in found if pair[0].device == device):
-            audio = kept[clip.id].audio if clip.id in kept else None
+            old = kept.get(clip.id)
+            audio = old.audio if old else None
             if audio is None and source is not None:
                 audio = _store_audio(data / "devices" / device / "audio", source)
+            if old and old.target and not clip.target:
+                clip = replace(clip, target=old.target, target_kind=old.target_kind)
             kept[clip.id] = replace(clip, audio=audio)
             stored += 1
         _write_device(data, device, sorted(kept.values(), key=lambda clip: clip.at))
@@ -142,7 +149,7 @@ def load_all(data: Path) -> list[Clip]:
         for clip in load_device(data, device):
             key = clip.audio or f"{clip.device}/{clip.id}"
             seen.setdefault(key, clip)
-    return sorted(seen.values(), key=lambda clip: (clip.at, clip.id))
+    return sorted(seen.values(), key=lambda clip: (clip.at, clip.key))
 
 
 def labelled(clips: list[Clip]) -> list[Clip]:
@@ -156,20 +163,20 @@ class Split:
 
 
 def split_by_time(clips: list[Clip], test_share: float = 0.2) -> Split:
-    ordered = sorted(clips, key=lambda clip: (clip.at, clip.id))
+    ordered = sorted(clips, key=lambda clip: (clip.at, clip.key))
     cut = len(ordered) - round(len(ordered) * test_share)
     return Split(ordered[:cut], ordered[cut:])
 
 
 def dev_tail(train: list[Clip], share: float = 0.1) -> tuple[list[Clip], list[Clip]]:
-    ordered = sorted(train, key=lambda clip: (clip.at, clip.id))
+    ordered = sorted(train, key=lambda clip: (clip.at, clip.key))
     cut = len(ordered) - max(1, round(len(ordered) * share))
     return ordered[:cut], ordered[cut:]
 
 
 def snapshot_hash(clips: list[Clip]) -> str:
     digest = hashlib.sha256()
-    for clip in sorted(clips, key=lambda clip: clip.id):
+    for clip in sorted(clips, key=lambda clip: clip.key):
         digest.update(json.dumps(asdict(clip), sort_keys=True).encode())
     return digest.hexdigest()[:16]
 

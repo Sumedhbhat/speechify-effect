@@ -49,6 +49,8 @@ def test_device_tables_merge_newest_first_and_a_removal_wins_when_newer(tmp_path
     assert merged == {("cooper netties", "K8s")}
     again = learned.revise(learned.read(tmp_path / "laptop.json"), [("cooper netties", "Kubernetes")], at=40)
     assert again[0].at == 10, "an unchanged entry keeps its time, so syncing it back changes nothing"
+    blank = learned.Entry("  ", "Priya", 50, removed=True)
+    assert blank.key() == learned.Entry("", "Priya", 0).key(), "blank heard keys on the written word, as in the app"
 
 
 def test_the_subset_keeps_every_error_then_spreads_out_over_the_rest():
@@ -104,3 +106,7 @@ def test_the_apps_history_and_recordings_become_a_shared_dataset(tmp_path):
     assert shared[0].raw == "hello there" and shared[0].target is None
     assert np.array_equal((dataset.read_audio(data, shared[0]) * 32768).round().astype(np.int16), tone)
     assert dataset.relabel(data, "desktop", {"app-5": "Hello there."}) == 1
+    assert dataset.store(data, found) == 2
+    assert {clip.target for clip in dataset.load_device(data, "desktop")} == {"Hello there."}, (
+        "a new export keeps the teacher"
+    )
