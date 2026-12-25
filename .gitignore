@@ -10,3 +10,5 @@ playwright-report/
 apps/desktop/sidecar/
 apps/desktop/binaries/
 stryker-output-*.json
+__pycache__/
+.venv/

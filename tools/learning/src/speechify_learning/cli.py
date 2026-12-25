@@ -1,0 +1,244 @@
+import json
+import socket
+from argparse import ArgumentParser, Namespace
+from pathlib import Path
+
+from . import dataset, learned, table, words
+
+CACHE = Path.home() / ".cache" / "speechify-learning"
+
+
+def export(args: Namespace) -> dict:
+    found = []
+    if args.db:
+        found += dataset.from_old_app(args.db, args.device)
+    if args.library:
+        found += dataset.from_app(args.library, args.device)
+    return {"stored": dataset.store(args.data, found)}
+
+
+def teach(args: Namespace) -> dict:
+    from . import train_whisper as whisper
+
+    waiting = [clip for clip in dataset.load_device(args.data, args.device) if clip.audio and not clip.target]
+    processor, model = whisper.load(args.model)
+    targets = {}
+    for clip in waiting[: args.limit]:
+        targets[clip.id] = whisper.transcribe(processor, model, [dataset.read_audio(args.data, clip)])[0]
+    return {"labelled": dataset.relabel(args.data, args.device, targets), "waiting": len(waiting)}
+
+
+def learn_table(args: Namespace) -> dict:
+    clips = dataset.labelled(dataset.load_all(args.data))
+    split = dataset.split_by_time(clips)
+    held_table, held_stats = table.learn(split.train)
+    pairs = lambda chosen, rules: [(table.apply(rules, clip.raw), clip.target) for clip in chosen]  # noqa: E731
+    low, high = table.bootstrap(held_table, split.test)
+    report = {
+        "clips": len(clips),
+        "train": len(split.train),
+        "test": len(split.test),
+        "test_words": sum(len(words.cores(clip.target or "")) for clip in split.test),
+        "test_wer_raw": round(100 * words.error_rate(pairs(split.test, {})), 2),
+        "test_wer_table": round(100 * words.error_rate(pairs(split.test, held_table)), 2),
+        "test_change_95ci_points": [round(100 * low, 2), round(100 * high, 2)],
+        "held_out_rules": held_stats,
+    }
+    final_table, final_stats = table.learn(clips)
+    texts = [clip.target or "" for clip in clips] + (dataset.wispr_texts(args.wispr) if args.wispr else [])
+    terms = table.vocabulary(texts, [clip.raw for clip in clips])
+    wanted = [(" ".join(heard), written) for heard, written in final_table.items()] + [("", term) for term in terms]
+    path = args.out / f"{args.device}.json"
+    entries = learned.revise(learned.read(path), wanted, learned.now_millis())
+    learned.write(path, args.device, entries)
+    report |= {"final_rules": final_stats, "vocabulary": len(terms), "written": str(path)}
+    return report
+
+
+def select_subset(args: Namespace) -> dict:
+    from .embed import embeddings
+    from .select import select, summary
+
+    clips = dataset.labelled(dataset.load_all(args.data))
+    split = dataset.split_by_time(clips)
+    vectors = embeddings(args.data, split.train, args.embed_model, CACHE / "embeddings")
+    chosen = select(split.train, vectors, args.diverse, args.replay)
+    rows = [{"id": pick.clip.id, "pool": pick.pool, "weight": pick.weight} for pick in chosen.picks]
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps({"snapshot": dataset.snapshot_hash(clips), "picks": rows}, indent=1))
+    return summary(chosen)
+
+
+def picks_from(data: Path, path: Path):
+    from .select import Pick
+
+    saved = json.loads(path.read_text())
+    by_id = {clip.id: clip for clip in dataset.load_all(data)}
+    picks = [Pick(by_id[row["id"]], row["pool"], row["weight"], 0, 0.0) for row in saved["picks"]]
+    return picks, saved["snapshot"]
+
+
+def train(args: Namespace) -> dict:
+    from .lora import Recipe
+    from .registry import Key, model_identity, record
+
+    picks, snapshot = picks_from(args.data, args.selection)
+    test = dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).test[: args.evaluate]
+    if args.family == "whisper":
+        from .train_whisper import fits
+
+        test = [
+            clip for clip in dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).test if fits(clip)
+        ]
+        test = test[: args.evaluate]
+    if args.family == "parakeet":
+        from . import train_parakeet as parakeet
+
+        recipe = Recipe(args.rank, args.alpha, parakeet.PARAKEET_TARGETS)
+        key = Key(model_identity(args.model), recipe.name(), snapshot)
+        folder = record(args.adapters, key, {"family": "parakeet"})
+        _, dev = dataset.dev_tail(dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).train)
+        held = {clip.id for clip in dev}
+        merged = parakeet.train(
+            data=args.data,
+            picks=[pick for pick in picks if pick.clip.id not in held],
+            dev=dev,
+            recipe=recipe,
+            out=folder,
+            model_name=args.model,
+            epochs=args.epochs,
+            learning_rate=lr_or(args, 5e-5),
+            batch=args.batch,
+        )
+        return {"merged": str(merged), "dev_clips": len(dev)}
+    from . import train_whisper as whisper
+
+    recipe = Recipe(args.rank, args.alpha, whisper.WHISPER_TARGETS)
+    key = Key(model_identity(args.model), recipe.name(), snapshot)
+    folder = record(args.adapters, key, {"family": "whisper"})
+    processor, model = whisper.load(args.model)
+    before, _ = whisper.word_error_rate(processor, model, args.data, test)
+    del model
+    settings = whisper.Settings(args.model, recipe, args.steps, lr_or(args, 1e-4), args.batch, args.keep_weight, 7)
+    processor, model, layers = whisper.train(args.data, picks, settings)
+    after, said = whisper.word_error_rate(processor, model, args.data, test)
+    meta = {"base": key.base, "recipe": key.recipe, "data": snapshot, "clips": len(picks), "device": args.device}
+    merged = whisper.finish(model, layers, meta, folder, processor)
+    merged_wer, merged_said = whisper.word_error_rate(processor, model, args.data, test)
+    (folder / "said.json").write_text(json.dumps(merged_said))
+    return {
+        "folder": str(folder),
+        "merged": str(merged),
+        "eval_clips": len(test),
+        "wer_before": round(100 * before, 2),
+        "wer_after": round(100 * after, 2),
+        "wer_merged": round(100 * merged_wer, 2),
+        "merged_matches_unmerged": said == merged_said,
+    }
+
+
+def lr_or(args: Namespace, default: float) -> float:
+    return args.lr if args.lr is not None else default
+
+
+def to_gguf(args: Namespace) -> dict:
+    from . import gguf
+
+    out = gguf.convert(args.family, args.source, args.out, CACHE, args.variant)
+    report = {"gguf": str(out), "bytes": out.stat().st_size}
+    shipped = out
+    if args.quantise_tool:
+        shipped = gguf.quantise(args.quantise_tool, out, out.with_name(out.stem + "-Q8_0.gguf"))
+        report["quantised"] = str(shipped)
+    if not args.check:
+        return report
+    held = dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).test
+    clips = [clip for clip in held if 0 < clip.duration_ms <= 30_000][: args.check]
+    audio = [dataset.read_audio(args.data, clip)[: 30 * 16000] for clip in clips]
+    targets = [clip.target for clip in clips]
+    said = gguf.transcribe(shipped, audio, args.family, args.backend)
+    report["checked"] = str(shipped)
+    report["checked_wer"] = round(100 * words.error_rate(list(zip(said, targets, strict=True))), 2)
+    if args.baseline:
+        stock = gguf.transcribe(args.baseline, audio, args.family, args.backend)
+        report["baseline"] = str(args.baseline)
+        report["baseline_wer"] = round(100 * words.error_rate(list(zip(stock, targets, strict=True))), 2)
+    if args.compare:
+        reference = json.loads(args.compare.read_text())
+        report["same_as_pytorch"] = sum(a == b for a, b in zip(said, reference, strict=False))
+        report["compared"] = min(len(said), len(reference))
+    return report
+
+
+def average(args: Namespace) -> dict:
+    from .federate import average as mean
+    from .lora import Adapter
+
+    combined = mean([Adapter.load(path) for path in args.adapters], args.rank)
+    combined.save(args.out)
+    return {"out": str(args.out), **{key: combined.meta[key] for key in ("clips", "devices")}}
+
+
+def parser() -> ArgumentParser:
+    root = ArgumentParser(prog="speechify-learn")
+    root.add_argument("--data", type=Path, default=CACHE / "data")
+    root.add_argument("--device", default=socket.gethostname())
+    commands = root.add_subparsers(required=True)
+    step = commands.add_parser("export")
+    step.add_argument("--db", type=Path)
+    step.add_argument("--library", type=Path)
+    step.set_defaults(run=export)
+    step = commands.add_parser("teach")
+    step.add_argument("--model", default="openai/whisper-large-v3-turbo")
+    step.add_argument("--limit", type=int, default=10_000)
+    step.set_defaults(run=teach)
+    step = commands.add_parser("table")
+    step.add_argument("--out", type=Path, required=True)
+    step.add_argument("--wispr", type=Path)
+    step.set_defaults(run=learn_table)
+    step = commands.add_parser("select")
+    step.add_argument("--embed-model", default="openai/whisper-tiny")
+    step.add_argument("--diverse", type=int, default=100)
+    step.add_argument("--replay", type=int, default=150)
+    step.add_argument("--out", type=Path, default=CACHE / "selection.json")
+    step.set_defaults(run=select_subset)
+    step = commands.add_parser("train")
+    step.add_argument("--family", choices=["whisper", "parakeet"], default="whisper")
+    step.add_argument("--model", default="openai/whisper-tiny")
+    step.add_argument("--selection", type=Path, default=CACHE / "selection.json")
+    step.add_argument("--adapters", type=Path, default=CACHE / "adapters")
+    step.add_argument("--rank", type=int, default=8)
+    step.add_argument("--alpha", type=float, default=16)
+    step.add_argument("--lr", type=float)
+    step.add_argument("--steps", type=int, default=300)
+    step.add_argument("--epochs", type=int, default=3)
+    step.add_argument("--batch", type=int, default=4)
+    step.add_argument("--keep-weight", type=float, default=0.3)
+    step.add_argument("--evaluate", type=int, default=40)
+    step.set_defaults(run=train)
+    step = commands.add_parser("gguf")
+    step.add_argument("--family", choices=["whisper", "parakeet"], default="whisper")
+    step.add_argument("--source", type=Path, required=True)
+    step.add_argument("--out", type=Path, required=True)
+    step.add_argument("--variant", help="the base model's slug, such as whisper-tiny")
+    step.add_argument("--quantise-tool", type=Path)
+    step.add_argument("--check", type=int, default=0)
+    step.add_argument("--compare", type=Path)
+    step.add_argument(
+        "--backend", default="auto", help="cpu, auto or a named backend; score both models on the same one"
+    )
+    step.add_argument(
+        "--baseline", type=Path, help="the stock model's GGUF, at the same quantisation, to score alongside"
+    )
+    step.set_defaults(run=to_gguf)
+    step = commands.add_parser("average")
+    step.add_argument("--out", type=Path, required=True)
+    step.add_argument("--rank", type=int)
+    step.add_argument("adapters", type=Path, nargs="+")
+    step.set_defaults(run=average)
+    return root
+
+
+def main() -> None:
+    args = parser().parse_args()
+    print(json.dumps(args.run(args), indent=2))

@@ -1,0 +1,149 @@
+# Learning from your own dictations
+
+Speechify can learn from what you dictate in two ways. The app applies a table of learned corrections after any speech model. A separate tool, `tools/learning`, builds that table and can also train a LoRA for one speech model on a machine with a GPU. This page describes both and the reasons behind them. The numbers come from one person's 738 dictations, about 237 minutes.
+
+The Python tool is the same as the Rust version's, and it reads both apps' data folders, because both write the same history fields.
+
+## How the data flows
+
+```
+app (any device)                                   tools/learning (any device, GPU for training)
+────────────────                                   ─────────────────────────────────────────────
+microphone ─▶ streaming model ─▶ raw text ─┐
+                                           ├─▶ text stages ─▶ paste
+  learned/*.json (merged, if switched on) ─┘
+history.jsonl: text, raw, model, ms, audio name    export ─▶ data/devices/<device>/clips.jsonl + audio/*.flac
+recordings/<at>.flac (if "Keep recordings")        teach  ─▶ adds a teacher transcript to clips without one
+                                                   table  ─▶ learned/<device>.json   (back into the app)
+                                                   select ─▶ selection.json (error, diverse and replay pools)
+                                                   train  ─▶ adapters/<key>/adapter.safetensors + merged model
+                                                   gguf   ─▶ GGUF for transcribe.cpp (then Q8_0)
+                                                   average ─▶ one adapter from several devices' adapters
+```
+
+## What the app keeps
+
+Before this change the app kept only the final text of each dictation. Learning needs more, so each line of `history.jsonl` now also holds:
+
+- the raw text, which is what the model heard before your words, cleanup and polishing;
+- the model's name and the length of the recording in milliseconds;
+- with **Keep recordings** on (the default), the name of a FLAC file in `recordings/`.
+
+`dictate` collects the samples it feeds the recognizer while you speak, and after reporting the result it hands the raw text, the model's name and the samples to the `Keeper` service. The `Keeper`'s background fiber writes the history line, sends `HistorySaved` so the History page refreshes, and then encodes the FLAC, so encoding never delays the paste. Old lines still load, because the window only reads `text`, `at` and `words`.
+
+FLAC is lossless: a recording that might train a model should be at least as clean as what the model hears when you dictate. It is 0.63 times the size of WAV for speech. Opus at 24 kbps would be 0.09 times the size but lossy, which suits a later "compress old clips" step rather than the copy that is kept for training. Node has no FLAC encoder built in, and bundling a native or WebAssembly build of libFLAC into the sidecar would cost more than the encoder itself, so `packages/os/src/flac.ts` is a small one written for this, with no dependencies: 16-bit mono, fixed predictors of order 0 to 4 chosen per 4096-sample block, Rice-coded residuals, and the MD5 that lets `flac -t` verify a file. It decodes sample for sample in libFLAC (through libsndfile, which is what the Python tool reads with) and in the WebAssembly decoder the end-to-end tests use. It encodes a second of audio in about 2 ms.
+
+## The layer that survives switching models: learned words
+
+A LoRA belongs to one model. Its matrices have that model's shapes, and no research shows a speech adapter moving between Parakeet and Whisper, or even between Whisper sizes. What does carry over is the text. The learned table is a list of corrections from what the model wrote (`heard`) to what you meant (`written`), plus a list of words you use with unusual spellings (`heard` empty). The app turns these into the same `Term`s as your own words, so the existing `Vocabulary` stage applies them with all of its rules: whole words only, case ignored, punctuation and possessives kept. Your own words come after the learned ones when the list is resolved, so where both claim the same words, yours win.
+
+**Use learned words** is off by default. When it is on, `wordsFor` reads every `learned/*.json` at each key press, so a table that arrives later through file sync applies from the next dictation without a restart. A file that can't be read is skipped with a warning, and the rest still apply.
+
+### How the table is learned
+
+1. **Align.** For every dictation, the raw text is aligned word by word with the target, which is your edited text if there is one and otherwise the teacher's transcript. Each run of differences becomes a candidate (`heard` to `written`) of up to three words. A pure deletion or insertion takes in one neighbouring word, because the app cannot replace with nothing.
+2. **Filter.** A candidate needs at least two sightings, and the raw phrase must be corrected that way at least half of the times it appears. Candidates that differ only in style are dropped: once contractions and spoken forms are expanded ("I've" to "I have", "wanna" to "want to"), they say the same thing.
+3. **Validate across time.** The training part is cut into five blocks in time order. Candidates mined from blocks 1 to k are tried on block k+1, and the change in word errors on the clips each one touches is added up. A rule is kept only if that total is negative, meaning it helped on data it had not seen. A rule never tried on later data is left out until new dictations can test it.
+4. **Test.** The last 20% of dictations by time are never used for mining or validation. They give the reported number and a paired bootstrap interval.
+
+Word error rate here ignores case and punctuation and expands contractions on both sides. Without that, "want to" to "wanna" would look like the best rule, because the teacher writes contractions and Parakeet doesn't. A table that rewrote your text to match the teacher's style is not what you want pasted.
+
+### Results on the held-out dictations
+
+|                                                             | Word error rate vs teacher | Errors             |
+| ----------------------------------------------------------- | -------------------------- | ------------------ |
+| Raw model output                                            | 3.26%                      | 255 of 7,828 words |
+| Raw + learned table (6 rules), as the tool applies it       | 3.17%                      | 248                |
+| Raw + the same table, through this app's `Vocabulary` stage | 3.17%                      | 248                |
+| Change, 95% bootstrap interval                              | −0.09 points [−0.22, 0.00] | −7                 |
+
+The third row runs the 148 held-out raw texts through the app's own code: the table goes through `mergeLearned` and `resolveTerms` into the `TextPipeline` with cleanup off. All 148 results are identical to the tool's, character for character, and the table changes 3 of them.
+
+The table helps a little and never hurts on this data, but the gain is within noise: about 0.3 points is the smallest change 7,800 words can show. Of 28 candidates, 6 passed validation, 20 were never tested on later data, and the rest were dropped. With every one of the 28 candidates applied, without validation, the held-out rate was 3.09%. That suggests more of them are real, and the refresh rule below lets them earn their place. Without the half-the-time filter, applying every candidate pushed the rate to 31%: one bad rule on a common word wrecks everything, which is why both guards exist. Most of what remains is vocabulary, such as product names spelled differently every time, which a fixed table can't catch. The engine's vocabulary biasing would, but transcribe.cpp ignores it while streaming.
+
+The second list, the words you use with unusual spellings (45 here, drawn from the teacher text and Wispr Flow's edited text), changes only capitalisation, so it doesn't move the error rate. It is kept for when the engine can bias towards words.
+
+## Training on a valuable subset
+
+Most dictations teach a model nothing: 287 of the 738 are already perfect. `select` builds three pools from the training part only:
+
+- **Error pool.** Clips with a word error rate between 5% and 30%. They are weighted by their errors, capped at eight, so one long clip doesn't dominate. Above 30% the teacher or the recording is as likely to be wrong as the model, so those clips are listed for review instead of being trained on.
+- **Diverse pool.** A greedy k-center pick over the clips between 0% and 5%. Each step takes the clip whose encoder embedding (mean-pooled Whisper encoder output) is furthest from everything already chosen, starting from the error pool. This covers voices, rooms and topics that the errors alone miss.
+- **Replay pool.** A k-center pick from the perfect clips, so the model keeps what it already gets right. LoRA forgets less than full fine-tuning, but it still forgets.
+
+Sampling weights give each epoch about 50% error, 25% diverse and 25% replay. On the error clips, the Whisper trainer weights the tokens of the wrong words fully and the rest at 0.3, so training focuses on what was misheard. Parakeet's transducer loss has no per-token weight, so there the error clips are simply repeated more often.
+
+What it picks from the 590 training dictations, using whisper-tiny encoder embeddings:
+
+| Pool                                | Clips | Minutes | Share of each epoch | Wrong words in them |
+| ----------------------------------- | ----: | ------: | ------------------: | ------------------: |
+| Error (5–30% wrong)                 |   188 |    72.5 |                 50% |                 898 |
+| Diverse (k-center over 0–5%)        |   100 |    46.9 |                 25% |                 235 |
+| Replay (k-center over perfect)      |   150 |     9.6 |                 25% |                   0 |
+| Set aside for review (over 30%)     |    20 |         |                     |                     |
+| Left out (near-perfect, not picked) |   132 |         |                     |                     |
+
+So training sees 129 of the 197 minutes in the training part. Each epoch spends half its time on clips that hold 79% of the wrong words, and the perfect clips that keep it anchored are short ones, about four seconds each. There is no public-speech anchor yet; 200 LibriSpeech or FLEURS clips should be added as a regression set before any adapter is used.
+
+## LoRA, and why it is not the first step
+
+The error profile here is mostly vocabulary, and the speaker is typical, which is where published LoRA gains are smallest. One study found Parakeet LoRA made things worse without careful tuning. So LoRA is built as an option, gated on beating the free layers:
+
+- **The LoRA itself** (`lora.py`) is written out by hand rather than taken from PEFT. Parakeet has no PEFT recipe, and one implementation for both families means the code the smoke run proves is the code Parakeet uses. It wraps chosen `nn.Linear` layers with `W + (alpha/r)·B·A`, trains only A and B, and folds the product back into `W` when merging. After merging, the model is an ordinary checkpoint, which is all transcribe.cpp can load, because it has no runtime adapters.
+- **Whisper** (`train_whisper.py`) targets the attention and feed-forward projections of the encoder and decoder, with rank 8 and alpha 16 by default.
+- **Parakeet** (`train_parakeet.py`) targets the encoder's attention and feed-forward layers through NeMo, keeps BatchNorm in eval mode on every batch (a published Parakeet LoRA lost accuracy when its running statistics drifted), and uses lr 5e-5 for three epochs. Its settings are passed by name, so `--lr` and `--epochs` can't land in the wrong place. It stops early on the newest 10% of the training part, which it then leaves out of training; the test clips are never used to pick when to stop. It saves a merged `.nemo`.
+- **Export** (`gguf.py`) fetches transcribe.cpp's own converters at the tag the app pins (v0.5.2), converts the merged model to GGUF, and quantises it with `transcribe-quantize` when given its path.
+- **Gate before use.** Ship an adapter only if the held-out rate improves by at least one point over the stock model with the learned table, and a public-speech set gets no more than 0.3 points worse. Score the file the app will run: `gguf --check` transcribes the quantised GGUF when it makes one, and `--baseline` scores the stock GGUF at the same quantisation, on the same backend and clips, so the comparison is like for like. Q8_0 can score differently from F32. Scoring decodes greedily with a fixed seed, because transcribe.cpp's Whisper temperature fallback samples at random and moved the same file's score between 14.8% and 22.8% from run to run.
+
+### The smoke run on a 5 GB box without a GPU
+
+SMOKE
+
+### Regenerating per model
+
+The audio, targets and recipe are the asset; an adapter is a cache. Adapters live under `adapters/<key>/`, where the key hashes the base model (the file's SHA-256, or the model id), the recipe and the data snapshot. When the app moves to another model, nothing matches, so the app falls back to the stock model plus the learned table. Running `train --model <new model>` on the kept data rebuilds the adapter. The same command on the same data and model finds the existing folder.
+
+## Combining devices without a server
+
+All the devices belong to one person, so federated learning, which exists to avoid moving data between parties, solves a problem we don't have. It would also need every device to train locally, which a 5 GB laptop can't. The simplest design that works is one writer per file and a sync tool you already use (Syncthing, iCloud Drive, Dropbox):
+
+- **Datasets.** `export` writes `data/devices/<device>/clips.jsonl` and FLAC files named by the hash of their samples. A device writes only its own folder, so sync never sees two writers. Readers take the union of all folders, and the same recording from two devices counts once.
+- **Learned tables.** Each device writes `learned/<device>.json`, and the app merges every file it finds. Each entry is a last-writer-wins register keyed by the lower-cased heard phrase, ranked by (time, device name), and a removal is an entry marked `removed`. That makes the merge a CRDT: devices may sync in any order and still agree, and a rule one device stops trusting is removed everywhere once its newer removal arrives. An unchanged entry keeps its old time, so copying files back and forth changes nothing. `mergeLearned` in `packages/core/src/learned.ts` and `learned.merged` in the tool apply the same rule.
+- **Adapters.** If two devices train adapters for the same base model and recipe, `average` combines them weighted by clip count. It averages the products `ΔW = B·A`, not A and B separately: the product of averages is not the average of products, because each device's A and B live in their own basis. The result is factored again by SVD, at a rank that keeps it exact by default. It refuses adapters for different base models or recipes. Training once on the pooled dataset is still better, and the dataset sync makes that easy, so averaging is the fallback for when audio shouldn't leave a device.
+
+## What is verified and what isn't
+
+Verified on the development box:
+
+- The table, the selection and the dataset export, on all 738 dictations, with the numbers above, and the held-out table applied by the app's own text stage with identical results.
+- `export` reading a data folder this app wrote during the end-to-end tests: history lines with raw text, model and length, and its FLAC files, deduplicated by their samples.
+- LoRA training, merging, GGUF conversion, and loading and transcription in transcribe.cpp, all on whisper-tiny.
+- Adapter averaging, the table merge, the Parakeet settings and dev split, and the quantised check, by the tests in `tools/learning/tests`.
+- In the app, by the end-to-end tests: the raw text, the model's name, the length and a FLAC that decodes to the same samples for every clip; no recording with the setting off; nothing kept for a quick tap; learned words from two devices with a newer entry, a tie, a removal and a broken file, picked up without a restart, with your own word winning and nothing changed when the setting is off. Playwright checks that both switches are saved.
+
+Not verified:
+
+- Parakeet training. `train_parakeet.py` follows NeMo's API and the published Parakeet LoRA recipe, but NeMo was never installed or run here, and the layer names in `PARAKEET_TARGETS` come from NeMo's FastConformer source, not from a loaded model. Whether the merged unified `.nemo` converts unchanged is also open.
+- Any gain from LoRA on a 0.6B model, and quantisation to Q8_0, because `transcribe-quantize` is a C++ tool that wasn't built here.
+- The teacher step (`teach`) on this app's history. It shares the transcription code that the smoke run used, but it was never run on real history.
+- Syncing between two real devices. The merge is tested on files, not through a real sync tool.
+- Loading a personal GGUF in the app. The app still downloads and runs only the reference model.
+
+## Running it
+
+See "Optional: the learning tools" in [CONTRIBUTING.md](../CONTRIBUTING.md). On the laptop with the RTX GPU, from `tools/learning` (PowerShell takes the same lines):
+
+```sh
+uv run speechify-learn --device laptop export --library "$APPDATA/org.sumedhbhat.speechify"
+uv run --extra train speechify-learn --device laptop teach
+uv run speechify-learn --device laptop table --out "$APPDATA/org.sumedhbhat.speechify/learned"
+uv run --extra train speechify-learn select
+uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --steps 2000 --batch 8
+uv pip install "nemo-toolkit[asr]"
+uv run --extra train speechify-learn train --family parakeet --model nvidia/parakeet-unified-en-0.6b
+uv run --extra gguf speechify-learn gguf --family parakeet --source <merged.nemo> --out parakeet-personal-F32.gguf --quantise-tool <transcribe.cpp>/build/bin/transcribe-quantize --check 150 --baseline parakeet-unified-en-0.6b-Q8_0.gguf
+```
+
+`train` prints the merged model's path. `transcribe-quantize` comes from building transcribe.cpp v0.5.2 with CMake; the stock `parakeet-unified-en-0.6b-Q8_0.gguf` is the file the app downloads into `models/` in its data folder. Then switch on **Use learned words** in Settings.
+
+The app's data folder is `~/.local/share/org.sumedhbhat.speechify` on Linux, `~/Library/Application Support/org.sumedhbhat.speechify` on macOS and `%APPDATA%\org.sumedhbhat.speechify` on Windows.
