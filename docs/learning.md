@@ -97,7 +97,17 @@ The error profile here is mostly vocabulary, and the speaker is typical, which i
 
 ### The smoke run on a 5 GB box without a GPU
 
-SMOKE
+The real models can't train on the development box: 5 GB of memory, no GPU, and other jobs running. So the whole Whisper path ran end to end on whisper-tiny (38M parameters) inside a 1.8 GB systemd cap, from this repository's copy of the tool and the dataset it exported: the selection above, then 60 steps of batch 4 on the CPU with LoRA rank 8 on all attention and feed-forward projections (64 matrices). Training took 15 minutes, then merging, GGUF conversion with transcribe.cpp's own converter, and transcription through the `transcribe-cpp` 0.5.2 Python package, which wraps the same library as the app. `gguf --check --baseline --backend cpu` scored both GGUFs greedily with a fixed seed. Each figure comes from the same 24 held-out clips of 30 s or less:
+
+|                                                         |              Word error rate |
+| ------------------------------------------------------- | ---------------------------: |
+| whisper-tiny, PyTorch                                   |                       16.43% |
+| whisper-tiny + LoRA, PyTorch                            |                       16.96% |
+| whisper-tiny + LoRA, merged, PyTorch                    | 16.96% (same text on all 24) |
+| whisper-tiny, GGUF through transcribe.cpp               |                       16.25% |
+| whisper-tiny + LoRA, merged GGUF through transcribe.cpp |                       15.19% |
+
+What this proves: the pipeline works from the app's data to a GGUF that transcribe.cpp loads, merging is exact, and the check scores the tuned and stock files on the same clips and backend. It proves nothing about accuracy. Sixty steps on 24 clips moves the rate by about a point either way: here PyTorch got slightly worse while the GGUF got slightly better, and the two decoders agree on 13 of the 24 texts. The Rust version's run of the same recipe, seed and selection got 14.13% in PyTorch, because CPU training under load isn't bit-reproducible. Any decision needs the 0.6B models, more steps and the full held-out set on the RTX laptop.
 
 ### Regenerating per model
 
