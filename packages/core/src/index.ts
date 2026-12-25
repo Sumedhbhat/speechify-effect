@@ -23,14 +23,19 @@ export {
   historyShown,
   inMemoryLibrary,
   Key,
+  Kept,
   Library,
+  millisOf,
+  recordingName,
   Settings,
   SettingsChanges,
+  wordsFor,
 } from "./library.ts";
+export { type DeviceTable, Learned, LearnedTable, mergeLearned } from "./learned.ts";
+export { type Dictated, Keeper } from "./keeping.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
 export { Feedback, type KeyEvent, Keys, Microphone, Paste, type Recording } from "./platform.ts";
 export { Recognizer, sampleRate } from "./recognizer.ts";
-export { makeRemembering } from "./remembering.ts";
 export { nothingRemembered, remember, type Remembered, snapshot } from "./replay.ts";
 export { run } from "./run.ts";
 export { start } from "./start.ts";

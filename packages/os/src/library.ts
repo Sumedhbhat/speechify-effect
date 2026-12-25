@@ -2,23 +2,31 @@ import {
   defaultSettings,
   describe,
   Entry,
+  Kept,
+  LearnedTable,
   Library,
+  mergeLearned,
   PlatformError,
   resolveTerms,
+  sampleRate,
   Settings,
   type Term,
   Vocabulary,
 } from "@speechify/core";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
-import { appendFile, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, open, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { encodeFlac } from "./flac.ts";
 
 const settingsFile = "settings.json";
 const historyFile = "history.jsonl";
 const vocabularyFile = "vocabulary.json";
+const recordingsDir = "recordings";
+const learnedDir = "learned";
 
 const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry));
-const encodeEntry = Schema.encodeSync(Schema.fromJsonString(Entry));
+const encodeKept = Schema.encodeSync(Schema.fromJsonString(Kept));
+const decodeTable = Schema.decodeUnknownEffect(Schema.fromJsonString(LearnedTable));
 
 const attempt = <A>(what: string, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -33,7 +41,7 @@ const readOrEmpty = (path: string) =>
     Effect.catchIf(isMissing, () => Effect.succeed("")),
   );
 
-const writeWhole = (path: string, contents: string) =>
+const writeWhole = (path: string, contents: string | Uint8Array) =>
   attempt(`writing ${path}`, async () => {
     await writeFile(`${path}.partial`, contents);
     await rename(`${path}.partial`, path);
@@ -73,6 +81,35 @@ const loadOrDefault = <A>(path: string, schema: Schema.Codec<A, unknown>, fallba
     return fallback;
   });
 
+const deviceTable = (path: string) =>
+  readOrEmpty(path).pipe(
+    Effect.flatMap(decodeTable),
+    Effect.map(({ entries }) => [{ device: basename(path, ".json"), entries }]),
+    Effect.catch((error) =>
+      Effect.as(Effect.logWarning(`skipped learned words in ${path}: ${error.message}`), []),
+    ),
+  );
+
+const learnedIn = (dir: string) =>
+  attempt(`listing ${dir}`, () => readdir(dir)).pipe(
+    Effect.catchIf(isMissing, () => Effect.succeed([])),
+    Effect.flatMap((names) =>
+      Effect.forEach(names.filter((name) => name.endsWith(".json")).toSorted(), (name) =>
+        deviceTable(join(dir, name)),
+      ),
+    ),
+    Effect.map((tables) => mergeLearned(tables.flat())),
+    Effect.catch((error) =>
+      Effect.as(Effect.logWarning(`learned words could not be read: ${error.message}`), []),
+    ),
+  );
+
+const keepRecordingIn = (dir: string, name: string, audio: Float32Array) =>
+  attempt(`creating ${dir}`, () => mkdir(dir, { recursive: true })).pipe(
+    Effect.andThen(Effect.sync(() => encodeFlac(audio, sampleRate))),
+    Effect.flatMap((flac) => writeWhole(join(dir, name), flac)),
+  );
+
 export const LibraryIn = (dir: string) =>
   Layer.effect(
     Library,
@@ -90,10 +127,13 @@ export const LibraryIn = (dir: string) =>
           writeWhole(join(dir, settingsFile), JSON.stringify(next, null, 2)).pipe(
             Effect.andThen(Ref.set(settings, next)),
           ),
-        record: (entry: Entry) =>
+        record: (kept: Kept) =>
           attempt("saving the dictation", () =>
-            appendLine(join(dir, historyFile), encodeEntry(entry)),
+            appendLine(join(dir, historyFile), encodeKept(kept)),
           ),
+        keepRecording: (name: string, audio: Float32Array) =>
+          keepRecordingIn(join(dir, recordingsDir), name, audio),
+        learned: learnedIn(join(dir, learnedDir)),
         history: (newest: number) =>
           Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
             lines

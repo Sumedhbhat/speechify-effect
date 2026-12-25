@@ -1,4 +1,5 @@
 import { Deferred, Effect, Fiber, Option, Stream } from "effect";
+import { Keeper } from "./keeping.ts";
 import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
 import { type TextChoices, TextPipeline } from "./text/pipeline.ts";
@@ -13,30 +14,62 @@ export interface Press {
   readonly before: Deferred.Deferred<void>;
   readonly turn: Deferred.Deferred<void>;
   readonly choices: TextChoices;
+  readonly keepRecording: boolean;
 }
 
-const listen = (recording: Recording, dictation: number) =>
+interface Heard {
+  readonly text: string;
+  readonly model: string;
+  readonly samples: number;
+  readonly audio: Float32Array | undefined;
+}
+
+const joined = (chunks: ReadonlyArray<Float32Array>, length: number) => {
+  const audio = new Float32Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    audio.set(chunk, at);
+    at += chunk.length;
+  }
+  return audio;
+};
+
+const listen = (recording: Recording, { dictation, keepRecording }: Press) =>
   Effect.gen(function* () {
     const recognizer = yield* Recognizer;
     const feedback = yield* Feedback;
-    return yield* recognizer.transcribe(recording.audio).pipe(
+    const chunks: Array<Float32Array> = [];
+    let samples = 0;
+    const audio = recording.audio.pipe(
+      Stream.tap((chunk) =>
+        Effect.sync(() => {
+          samples += chunk.length;
+          if (keepRecording) chunks.push(chunk);
+        }),
+      ),
+    );
+    const said = yield* recognizer.transcribe(audio).pipe(
       Stream.tap((text) => feedback.report({ _tag: "Heard", text, dictation })),
       Stream.runLast,
       Effect.map(Option.match({ onNone: () => "", onSome: fullText })),
     );
+    const kept = keepRecording ? joined(chunks, samples) : undefined;
+    return { text: said, model: recognizer.model, samples, audio: kept } satisfies Heard;
   });
 
-const deliver = (heard: string, press: Press) =>
+const deliver = (heard: Heard, press: Press) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
+    const keeper = yield* Keeper;
     const { dictation } = press;
-    if (press.choices.polish && heard.trim() !== "")
+    if (press.choices.polish && heard.text.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
-    const { text, problems } = yield* pipeline.clean(heard, press.choices);
+    const { text, problems } = yield* pipeline.clean(heard.text, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
+    if (text !== "") yield* keeper.keep({ ...heard, raw: heard.text, text });
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),
@@ -51,7 +84,7 @@ export const dictate = (press: Press) =>
     const microphone = yield* Microphone;
     const feedback = yield* Feedback;
     const recording = yield* microphone.open;
-    const listening = yield* Effect.forkScoped(listen(recording, press.dictation));
+    const listening = yield* Effect.forkScoped(listen(recording, press));
     const ending = yield* Deferred.await(press.released);
     yield* Effect.gen(function* () {
       if (ending === "cancel") {

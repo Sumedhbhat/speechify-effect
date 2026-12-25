@@ -1,5 +1,6 @@
 import { describe, Recognizer, RecognizerError, type Transcript } from "@speechify/core";
 import { Effect, Layer, Semaphore, Stream } from "effect";
+import { basename, extname } from "node:path";
 import { type Session, TranscribeModel } from "transcribe-cpp";
 
 const fail = (operation: string) => (cause: unknown) =>
@@ -48,6 +49,9 @@ export const layer = (modelPath: string) =>
     Effect.gen(function* () {
       const session = yield* loadSession(modelPath);
       const oneAtATime = yield* Semaphore.make(1);
-      return { transcribe: transcribeWith(session, oneAtATime) };
+      return {
+        model: basename(modelPath, extname(modelPath)),
+        transcribe: transcribeWith(session, oneAtATime),
+      };
     }),
   );
