@@ -10,7 +10,7 @@
     "@speechify/core": "*",
     "@speechify/harness": "*",
     "@speechify/os": "*",
-    "effect": "4.1.7",
+    "effect": "4.2.1",
     "koffi": "3.5.0"
   }
 }
