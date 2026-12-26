@@ -1,5 +1,5 @@
 {
-  "name": "@speechify/app",
+  "name": "@speechify/sidecar",
   "private": true,
   "type": "module",
   "scripts": {

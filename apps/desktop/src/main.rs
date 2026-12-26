@@ -1,0 +1,33 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod sidecar;
+mod tray;
+mod window;
+
+use tauri::{AppHandle, RunEvent};
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
+        .invoke_handler(tauri::generate_handler![sidecar::send])
+        .on_window_event(window::hide_main_instead_of_closing)
+        .setup(|app| {
+            tray::install(app.handle())?;
+            if let Err(error) = sidecar::spawn(app.handle()) {
+                eprintln!("speechify: could not start the dictation program: {error}");
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Speechify could not start its window")
+        .run(|app, event| on_run_event(app, &event));
+}
+
+fn on_run_event(app: &AppHandle, event: &RunEvent) {
+    match event {
+        RunEvent::Exit => sidecar::stop(app),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show(app),
+        _ => {}
+    }
+}

@@ -7,37 +7,46 @@ This guide takes you from a fresh machine to a running copy of Speechify. [docs/
 You need:
 
 - **Bun 1.4.5**, from [bun.sh](https://bun.sh). It installs packages and runs scripts.
-- **Node 24**, from [nodejs.org](https://nodejs.org) or a version manager. The program and the tests run on Node, not Bun.
+- **Node 24**, from [nodejs.org](https://nodejs.org) or a version manager. The sidecar and the tests run on Node, not Bun.
+- **Rust**, through [rustup](https://rustup.rs), and a C compiler. They build the desktop shell. `rust-toolchain.toml` pins the exact version.
 
 ### Linux (Ubuntu 24.04 or newer)
 
-`alsa-utils` records the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys.
+Install these before the first build. Without the `-dev` packages the build stops with an error such as `The system library webkit2gtk-4.1 required by crate webkit2gtk-sys was not found`.
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y curl git unzip alsa-utils xclip libxtst6
+sudo apt-get install -y build-essential curl git pkg-config unzip alsa-utils xclip libxtst6 \
+  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
 ```
+
+`alsa-utils` records the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys. The rest builds the window.
 
 On Wayland, install `wl-clipboard` instead of `xclip`. There, the key is only seen while an XWayland window has focus.
 
-Then install Node 24 from [nodejs.org](https://nodejs.org), and Bun:
+Then install Node 24 from [nodejs.org](https://nodejs.org), and Bun and Rust:
 
 ```sh
 curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
 ### macOS
 
 ```sh
+xcode-select --install
 brew install ffmpeg
 ```
 
-FFmpeg records the microphone. Then install Bun and Node as above. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
+FFmpeg records the microphone. Then install Bun, Rust and Node as above. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
 
 ### Windows
 
 There is no microphone recorder for Windows yet, so you can work on the code and run the dictation tests there, but not dictate.
 
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**
+- [rustup](https://rustup.rs)
+- [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has
 - [Bun 1.4.5](https://bun.sh) and [Node 24](https://nodejs.org)
 
 ## 2. Get the code and check your setup
@@ -45,41 +54,47 @@ There is no microphone recorder for Windows yet, so you can work on the code and
 ```sh
 git clone https://github.com/Sumedhbhat/speechify.git
 cd speechify
+rustup toolchain install
 bun install
 bun run check
+cargo check --workspace
 ```
 
-If the check passes, your setup is complete.
+If both checks pass, your setup is complete. `cargo check` compiles the desktop shell, so its first run takes a few minutes.
 
 `bun install` also sets up a commit hook that formats the files you commit.
 
 ## 3. Run it
 
 ```sh
-bunx nx run @speechify/e2e:model
-bun start .build/models/parakeet-unified-en-0.6b-Q8_0.gguf
+bun run tauri dev
 ```
 
-The first command downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. When the terminal says it is ready, hold Right Shift and speak. Setting `SPEECHIFY_MODEL` works instead of the argument. A press shorter than 300 ms is ignored. Ctrl+C quits.
+On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. When the window says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
 
 ## 4. Check a change
 
 ```sh
+(cd tests/ui && bunx playwright install --with-deps chromium)   # once, for the window tests
 bun run check     # typecheck every project
 bun run fmt:check # oxfmt; bun run fmt rewrites files
 bun run lint      # oxlint
+bunx nx run-many -t lint   # rustfmt and clippy on the desktop shell
 bun run test
 ```
 
-The dictation test holds a replayed key through eight recorded clips, feeds them to the real model, and checks the live text and the pasted text against the human transcripts. It downloads the model once and needs no microphone.
+The dictation test holds a replayed key through eight recorded clips, feeds them to the real model, and checks the live text and the pasted text against the human transcripts. It downloads the model once and needs no microphone. Playwright tests the window.
 
 ## If something goes wrong
 
-| What you see                                 | What to do                            |
-| -------------------------------------------- | ------------------------------------- |
-| `arecord`, `xclip` or `wl-copy` is not found | Install the Linux packages in step 1. |
-| `ffmpeg` is not found                        | Run `brew install ffmpeg`.            |
+| What you see                                                                                     | What to do                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                          |
+| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server. |
+| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                          |
+| `arecord`, `xclip` or `wl-copy` is not found                                                     | Install the Linux packages in step 1.                                                                                                          |
+| `ffmpeg` is not found                                                                            | Run `brew install ffmpeg`.                                                                                                                     |
 
 ## Keep this guide true
 
-A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request.
+A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.

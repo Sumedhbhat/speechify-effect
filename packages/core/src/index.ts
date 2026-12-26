@@ -1,5 +1,6 @@
 export { describe, type DictationError, PlatformError, RecognizerError } from "./errors.ts";
-export type { Event } from "./events.ts";
+export { Command, CommandLine, Event, Message, MessageLine } from "./events.ts";
+export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
 export {
   Feedback,
   Keys,
@@ -9,5 +10,7 @@ export {
   type ShortcutEvent,
 } from "./platform.ts";
 export { Recognizer, sampleRate } from "./recognizer.ts";
+export { nothingRemembered, remember, type Remembered, snapshot } from "./replay.ts";
 export { run } from "./run.ts";
-export { fullText, type Transcript } from "./transcript.ts";
+export { start } from "./start.ts";
+export { fullText, Transcript } from "./transcript.ts";

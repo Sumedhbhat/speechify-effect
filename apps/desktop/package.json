@@ -1,0 +1,26 @@
+{
+  "name": "@speechify/desktop",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build --ci",
+    "lint": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings"
+  },
+  "nx": {
+    "implicitDependencies": [
+      "@speechify/ui",
+      "@speechify/sidecar"
+    ],
+    "targets": {
+      "lint": {
+        "cache": false
+      },
+      "dev": {
+        "cache": false
+      },
+      "build": {
+        "cache": false
+      }
+    }
+  }
+}

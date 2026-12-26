@@ -20,10 +20,11 @@ const perform = <A, E>(effect: Effect.Effect<A, E>) =>
   runtime.runPromise(Effect.timeout(effect, stepTimeout));
 
 before(async () => {
+  const model = await runtime.runPromise(modelPath);
   replay = await runtime.runPromise(makeReplay);
   scope = await runtime.runPromise(Scope.make());
   const program = run.pipe(
-    Effect.provide(Layer.merge(replay.platform, TranscribeCpp.layer(modelPath))),
+    Effect.provide(Layer.merge(replay.platform, TranscribeCpp.layer(model))),
   );
   await runtime.runPromise(Effect.forkIn(program, scope));
   await perform(replay.waitFor("Ready"));

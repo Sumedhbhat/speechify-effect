@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["apps/desktop"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Sumedhbhat/speechify"
+publish = false
+
+[workspace.dependencies]
+tauri = "=2.13.0"
+tauri-build = "=2.8.0"
+tauri-plugin-single-instance = "=2.5.5"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+needless_pass_by_value = "warn"
+uninlined_format_args = "warn"
+
+[profile.release]
+lto = "thin"
+strip = true

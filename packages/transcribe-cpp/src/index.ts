@@ -14,11 +14,6 @@ const loadSession = (modelPath: string) =>
       attempt(`loading ${modelPath}`, () => TranscribeModel.load(modelPath)),
       (loaded) => Effect.sync(() => loaded.dispose()),
     );
-    if (!model.capabilities.supportsStreaming) {
-      return yield* new RecognizerError({
-        message: `${modelPath} cannot stream; use a streaming model such as Parakeet Unified`,
-      });
-    }
     return yield* Effect.acquireRelease(
       Effect.try({ try: () => model.createSession(), catch: fail("starting a session") }),
       (session) => Effect.sync(() => session.dispose()),

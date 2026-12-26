@@ -1,0 +1,74 @@
+:root {
+  --ink: #1d1b16;
+  --muted: #77705f;
+  --paper: #f6f1e6;
+  --accent: #c8553d;
+  --danger: #a4161a;
+  color-scheme: light dark;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #efe8d8;
+    --muted: #9a927f;
+    --paper: #1b1a17;
+    --accent: #e07a5f;
+    --danger: #ef6f6c;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.app {
+  display: grid;
+  gap: 1rem;
+  align-content: center;
+  min-height: 100vh;
+  padding: 2rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+[data-phase="listening"] h1 {
+  color: var(--accent);
+}
+
+progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.live,
+.last {
+  margin: 0;
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.tentative {
+  color: var(--muted);
+}
+
+.last {
+  color: var(--muted);
+}
+
+.error {
+  margin: 0;
+  color: var(--danger);
+}

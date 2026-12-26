@@ -8,16 +8,18 @@
   ],
   "type": "module",
   "scripts": {
-    "start": "node apps/speechify/src/main.ts",
+    "start": "node apps/sidecar/src/main.ts",
     "check": "nx run-many -t typecheck",
     "lint": "oxlint",
     "test": "nx run-many -t test",
+    "tauri": "tauri",
     "prepare": "husky",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
+    "@tauri-apps/cli": "2.13.0",
     "@types/node": "24.19.4",
     "husky": "9.1.7",
     "nx": "24.1.0",

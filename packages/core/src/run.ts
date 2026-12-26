@@ -14,7 +14,7 @@ export const run = Effect.gen(function* () {
     yield* Ref.set(held, Option.some(released));
     const dictation = dictate({ pressedAt: yield* Clock.currentTimeMillis, released, pasting });
     yield* dictation.pipe(
-      Effect.catch((error) => feedback.report({ _tag: "Failed", error })),
+      Effect.catch((error) => feedback.report({ _tag: "Failed", message: error.message })),
       Effect.forkScoped,
     );
   });
