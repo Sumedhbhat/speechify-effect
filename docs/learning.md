@@ -29,7 +29,7 @@ Before this change the app kept only the final text of each dictation. Learning 
 - the model's name and the length of the recording in milliseconds;
 - with **Keep recordings** on (the default), the name of a FLAC file in `recordings/`.
 
-`dictate` collects the samples it feeds the recognizer while you speak. Once the paste is over (or has failed), it hands the raw text, the model's name and the samples to the `Keeper` service. The `Keeper`'s background fiber writes the history line, sends `HistorySaved` so the History page refreshes, and then encodes the FLAC. Encoding runs on Node's one thread, about 0.1 s for a minute of speech, so it can't delay that paste, though it can hold up the start of a dictation begun at that moment by the same amount. Each save finishes even when the app is closing, and saves still waiting get two seconds before the shell's three-second deadline. A recording that can't be written is logged and doesn't disturb the window. Old lines still load, because the window only reads `text`, `at` and `words`.
+While you speak, the app already writes every dictation to a 16-bit WAV in `unfinished/`, so a crash loses nothing; that file used to be deleted once the text was in history. With **Keep recordings** on, the WAV goes to the `Recordings` service instead. Its background fiber reads the WAV back, encodes the same samples as FLAC, and only then deletes the WAV, so nothing is held in memory and encoding never delays the paste. Encoding runs on Node's one thread, about 0.1 s for a minute of speech, so it can hold up the start of a dictation begun at that moment by that much. Each conversion finishes even when the app is closing, and conversions still waiting get two seconds before the shell's three-second deadline; a WAV the app didn't reach is converted at the next start. A dictation written down after a crash gets its raw text, model and FLAC the same way. A recording that can't be written is logged and doesn't disturb the window. Old lines still load, because the window only reads `text`, `at` and `words`.
 
 FLAC is lossless: a recording that might train a model should be at least as clean as what the model hears when you dictate. It is 0.63 times the size of WAV for speech. Opus at 24 kbps would be 0.09 times the size but lossy, which suits a later "compress old clips" step rather than the copy that is kept for training. Node has no FLAC encoder built in, and bundling a native or WebAssembly build of libFLAC into the sidecar would cost more than the encoder itself, so `packages/os/src/flac.ts` is a small one written for this, with no dependencies: 16-bit mono, fixed predictors of order 0 to 4 chosen per 4096-sample block, Rice-coded residuals, and the MD5 that lets `flac -t` verify a file. It decodes sample for sample in libFLAC (through libsndfile, which is what the Python tool reads with) and in the WebAssembly decoder the end-to-end tests use. It encodes a second of audio in about 2 ms.
 
@@ -91,8 +91,10 @@ The error profile here is mostly vocabulary, and the speaker is typical, which i
 
 - **The LoRA itself** (`lora.py`) is written out by hand rather than taken from PEFT. Parakeet has no PEFT recipe, and one implementation for both families means the code the smoke run proves is the code Parakeet uses. It wraps chosen `nn.Linear` layers with `W + (alpha/r)·B·A`, trains only A and B, and folds the product back into `W` when merging. After merging, the model is an ordinary checkpoint, which is all transcribe.cpp can load, because it has no runtime adapters.
 - **Whisper** (`train_whisper.py`) targets the attention and feed-forward projections of the encoder and decoder, with rank 8 and alpha 16 by default. It runs `--epochs` passes (three by default) over the clips it trains on, unless `--steps` says otherwise, so a device with few clips gets few steps instead of a fixed count that would overfit them.
-- **Not enough to learn from.** `train` refuses to start when the clips hold less than 100 corrected words (`MINIMUM_WEIGHT` in `provenance.py`, counted as described below). That is about thirty error clips, which hold 3.5 on average here, and fewer gives the held-out check too little to tell a gain from noise. The message suggests training on the pooled clips of every device instead.
-- **Parakeet** (`train_parakeet.py`) targets the encoder's attention and feed-forward layers through NeMo, keeps BatchNorm in eval mode on every batch (a published Parakeet LoRA lost accuracy when its running statistics drifted), and uses lr 5e-5 for three epochs. Its settings are passed by name, so `--lr` and `--epochs` can't land in the wrong place. It stops early on the newest 10% of the training part, which it then leaves out of training; the test clips are never used to pick when to stop. It saves a merged `.nemo`.
+- **Stale selections are refused.** `train` checks that the selection was made from the clips as they are now. Once another device's clips sync in, or `teach` labels more, the split by time moves, and an old selection could train on clips that are now held out. It says to run `select` again. Every pick must also still be in the training part.
+- **Something to measure against.** `train` refuses to start when no held-out clip has audio, words and a length the model takes, because then a gain can't be measured.
+- **Not enough to learn from.** `train` refuses to start when the clips it may draw from hold less than 100 corrected words (`MINIMUM_WEIGHT` in `provenance.py`, counted as described below). That is about thirty error clips, which hold 3.5 on average here, and fewer gives the held-out check too little to tell a gain from noise. The message suggests training on the pooled clips of every device instead.
+- **Parakeet** (`train_parakeet.py`) targets the encoder's attention and feed-forward layers through NeMo, freezes every weight of the model and checks that only the LoRA trains, so a gain it measures is a gain the adapter carries, keeps BatchNorm in eval mode on every batch (a published Parakeet LoRA lost accuracy when its running statistics drifted), and uses lr 5e-5 for three epochs. Its settings are passed by name, so `--lr` and `--epochs` can't land in the wrong place. It stops early on the newest 10% of the training part, which it then leaves out of training; the test clips are never used to pick when to stop. It saves a merged `.nemo`.
 - **Export** (`gguf.py`) fetches transcribe.cpp's own converters at the tag the app pins (v0.5.2), converts the merged model to GGUF, and quantises it with `transcribe-quantize` when given its path.
 - **Gate before use.** Ship an adapter only if the held-out rate improves by at least one point over the stock model with the learned table, and a public-speech set gets no more than 0.3 points worse. Score the file the app will run: `gguf --check` transcribes the quantised GGUF when it makes one, and `--baseline` scores the stock GGUF at the same quantisation, on the same backend and clips, so the comparison is like for like. Q8_0 can score differently from F32. Scoring decodes greedily with a fixed seed, because transcribe.cpp's Whisper temperature fallback samples at random and moved the same file's score between 14.8% and 22.8% from run to run.
 
@@ -126,7 +128,7 @@ All the devices belong to one person, so federated learning, which exists to avo
 
 Every adapter's metadata, for Whisper and Parakeet alike, says what it learned from, as counts and ids only, never the words themselves:
 
-- the device, the number of clips and their minutes, counting only clips the model could take (30 s at most for Whisper, 0.3 to 40 s for Parakeet);
+- the device, the number of clips and their minutes, counting only clips the model trained on: for Whisper, which draws clips at random, the ones it actually drew; for Parakeet, which goes through every clip each epoch, the ones it could take (0.3 to 40 s);
 - the corrected words in them, split into your own edits and differences from the teacher's transcript;
 - the merge weight described below;
 - the ids of the clips, which are the hashes of their samples;
@@ -149,7 +151,7 @@ Verified on the development box:
 - `export` reading a data folder this app wrote during the end-to-end tests: history lines with raw text, model and length, and its FLAC files, deduplicated by their samples.
 - LoRA training, merging, GGUF conversion, and loading and transcription in transcribe.cpp, all on whisper-tiny.
 - Adapter averaging, the table merge, the Parakeet settings and dev split, and the quantised check, by the tests in `tools/learning/tests`. The merge rules are tested too: weight by corrected words, the factor for edits, nothing for replay, the minimum, an adapter that didn't help left out with its reason, and old metadata and shared clips refused.
-- A short whisper-tiny run with the record: 377 clips, 55.8 minutes and 477 corrected words, all from the teacher, giving weight 476. Two steps didn't lower the held-out rate, so `average` refused it, as it should.
+- A short whisper-tiny run with the record: 2 steps of 4 drew 8 of the 377 eligible clips, and the record lists those 8, with weight 26, not the 377. Two steps didn't lower the held-out rate, so `average` refused the adapter, as it should.
 - In the app, by the end-to-end tests: the raw text, the model's name, the length and a FLAC that decodes to the same samples for every clip; no recording with the setting off; nothing kept for a quick tap; learned words from two devices with a newer entry, a tie, a removal and a broken file, picked up without a restart, with your own word winning and nothing changed when the setting is off. Playwright checks that both switches are saved.
 
 Not verified:
@@ -168,9 +170,9 @@ Not verified:
 See "Optional: the learning tools" in [CONTRIBUTING.md](../CONTRIBUTING.md). On the Windows laptop with the RTX GPU, in PowerShell, from `tools/learning`:
 
 ```powershell
-uv run speechify-learn --device laptop export --library "$env:APPDATA\org.sumedhbhat.speechify"
+uv run speechify-learn --device laptop export --library "$env:APPDATA\org.sumedhbhat.speechify-effect"
 uv run --extra train speechify-learn --device laptop teach
-uv run speechify-learn --device laptop table --out "$env:APPDATA\org.sumedhbhat.speechify\learned"
+uv run speechify-learn --device laptop table --out "$env:APPDATA\org.sumedhbhat.speechify-effect\learned"
 uv run --extra train speechify-learn select
 uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --batch 8
 uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --batch 8 --all
@@ -190,4 +192,4 @@ uv run --extra train speechify-learn average --out combined.safetensors <laptop 
 
 `transcribe-quantize` comes from building transcribe.cpp v0.5.2 with CMake; the stock `parakeet-unified-en-0.6b-Q8_0.gguf` is the file the app downloads into `models/` in its data folder. Then switch on **Use learned words** in Settings.
 
-The app's data folder is `~/.local/share/org.sumedhbhat.speechify` on Linux, `~/Library/Application Support/org.sumedhbhat.speechify` on macOS and `%APPDATA%\org.sumedhbhat.speechify` on Windows.
+The app's data folder is `~/.local/share/org.sumedhbhat.speechify-effect` on Linux, `~/Library/Application Support/org.sumedhbhat.speechify-effect` on macOS and `%APPDATA%\org.sumedhbhat.speechify-effect` on Windows.

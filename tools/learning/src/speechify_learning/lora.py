@@ -93,7 +93,10 @@ class Adapter:
         from safetensors import safe_open
 
         with safe_open(str(path), framework="pt") as handle:
-            meta = json.loads(handle.metadata()["speechify"])
+            saved = handle.metadata() or {}
+        if "speechify" not in saved:
+            raise ValueError(f"{path} has no Speechify record; train it again with this version of the tool")
+        meta = json.loads(saved["speechify"])
         tensors = load_file(str(path))
         names = sorted({key.rsplit(".", 1)[0] for key in tensors})
         return Adapter(meta, {name: (tensors[f"{name}.down"], tensors[f"{name}.up"]) for name in names})

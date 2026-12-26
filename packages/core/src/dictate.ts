@@ -1,10 +1,12 @@
-import { Deferred, Effect, Fiber, Option, Stream } from "effect";
-import { Keeper } from "./keeping.ts";
-import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
+import { Deferred, Effect, Fiber } from "effect";
+import { keep } from "./keeper.ts";
+import { Feedback, Microphone, Paste } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
+import { keepInHistory } from "./recovery.ts";
 import { type TextChoices, TextPipeline } from "./text/pipeline.ts";
 import { dictationAttribute, spans } from "./timing.ts";
-import { fullText } from "./transcript.ts";
+import { type Heard, transcribe } from "./transcription.ts";
+import { type Kept, Unfinished } from "./unfinished.ts";
 
 export type Ending = "finish" | "cancel";
 
@@ -14,59 +16,34 @@ export interface Press {
   readonly before: Deferred.Deferred<void>;
   readonly turn: Deferred.Deferred<void>;
   readonly choices: TextChoices;
+  readonly endedEarly: Effect.Effect<void>;
   readonly keepRecording: boolean;
 }
 
-interface Heard {
+interface Written {
   readonly text: string;
-  readonly model: string;
-  readonly samples: number;
-  readonly audio: Float32Array | undefined;
+  readonly raw: string;
 }
 
-const joined = (chunks: ReadonlyArray<Float32Array>, length: number) => {
-  const audio = new Float32Array(length);
-  let at = 0;
-  for (const chunk of chunks) {
-    audio.set(chunk, at);
-    at += chunk.length;
-  }
-  return audio;
-};
-
-const listen = (recording: Recording, { dictation, keepRecording }: Press) =>
+const listen = (heard: Heard, dictation: number) =>
   Effect.gen(function* () {
     const recognizer = yield* Recognizer;
     const feedback = yield* Feedback;
-    const chunks: Array<Float32Array> = [];
-    let samples = 0;
-    const audio = recording.audio.pipe(
-      Stream.tap((chunk) =>
-        Effect.sync(() => {
-          samples += chunk.length;
-          if (keepRecording) chunks.push(chunk);
-        }),
-      ),
+    const reserved = yield* recognizer.reserve;
+    return yield* transcribe(reserved, heard, (text) =>
+      feedback.report({ _tag: "Heard", text, dictation }),
     );
-    const said = yield* recognizer.transcribe(audio).pipe(
-      Stream.tap((text) => feedback.report({ _tag: "Heard", text, dictation })),
-      Stream.runLast,
-      Effect.map(Option.match({ onNone: () => "", onSome: fullText })),
-    );
-    const kept = keepRecording ? joined(chunks, samples) : undefined;
-    return { text: said, model: recognizer.model, samples, audio: kept } satisfies Heard;
-  });
+  }).pipe(Effect.scoped);
 
-const deliver = (heard: Heard, press: Press) =>
+const deliver = (heard: string, press: Press, written: Deferred.Deferred<Written>) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
-    const keeper = yield* Keeper;
     const { dictation } = press;
-    if (press.choices.polish && heard.text.trim() !== "")
+    if (press.choices.polish && heard.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
-    const { text, problems } = yield* pipeline.clean(heard.text, press.choices);
+    const { text, problems } = yield* pipeline.clean(heard, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
     yield* Effect.forEach(problems, (reason) =>
@@ -75,31 +52,62 @@ const deliver = (heard: Heard, press: Press) =>
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    if (text === "") return;
-    yield* paste
-      .paste(text)
-      .pipe(
-        Effect.withSpan(spans.paste),
-        Effect.ensuring(keeper.keep({ ...heard, raw: heard.text, text })),
-      );
+    yield* Deferred.succeed(written, { text, raw: heard });
+    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
   });
+
+const rememberOnceWritten = (
+  written: Deferred.Deferred<Written>,
+  kept: Kept | undefined,
+  samples: Effect.Effect<number>,
+  keepRecording: boolean,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* Deferred.isDone(written))) return;
+    const { text, raw } = yield* Deferred.await(written);
+    const { model } = yield* Recognizer;
+    yield* keepInHistory(text, kept, { raw, model, samples: yield* samples, keepRecording });
+  });
+
+const keptWhileSpeaking = Effect.gen(function* () {
+  const unfinished = yield* Unfinished;
+  return yield* unfinished.begin.pipe(
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning("the recording is not kept while you speak", error.message),
+        undefined,
+      ),
+    ),
+  );
+});
 
 export const dictate = (press: Press) =>
   Effect.gen(function* () {
     const microphone = yield* Microphone;
     const feedback = yield* Feedback;
     const recording = yield* microphone.open;
-    const listening = yield* Effect.forkScoped(listen(recording, press));
-    const ending = yield* Deferred.await(press.released);
+    const kept = yield* keptWhileSpeaking;
+    const keeper = yield* keep(recording, kept);
+    const listening = yield* Effect.forkScoped(listen(keeper.heard, press.dictation));
+    const written = yield* Deferred.make<Written>();
+    const ending = yield* Effect.raceFirst(
+      Deferred.await(press.released),
+      Effect.as(Effect.andThen(Deferred.await(keeper.capped), press.endedEarly), "finish" as const),
+    );
     yield* Effect.gen(function* () {
       if (ending === "cancel") {
+        yield* Fiber.interrupt(keeper.fiber);
         yield* Fiber.interrupt(listening);
+        yield* kept?.forget ?? Effect.void;
         return yield* feedback.report({ _tag: "Cancelled", dictation: press.dictation });
       }
       yield* recording.stop;
       const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
-      yield* deliver(heard, press);
-    }).pipe(Effect.withSpan(spans.released));
+      yield* deliver(heard, press, written);
+    }).pipe(
+      Effect.withSpan(spans.released),
+      Effect.ensuring(rememberOnceWritten(written, kept, keeper.samples, press.keepRecording)),
+    );
   }).pipe(
     Effect.scoped,
     Effect.withSpan(spans.dictation, { attributes: { [dictationAttribute]: press.dictation } }),

@@ -8,7 +8,7 @@ Hold Right Shift (or the key you pick) and speak, or double-tap it to dictate ha
 
 Download the installer for your system from the [latest release](https://github.com/Sumedhbhat/speechify/releases/latest), or the newest nightly from the [releases page](https://github.com/Sumedhbhat/speechify/releases). [docs/releases.md](docs/releases.md) explains the channels.
 
-On Linux, install the `.deb` with `sudo apt install ./Speechify-<version>-linux-amd64.deb`, so `apt` also installs the libraries it needs.
+On Linux, install the `.deb` with `sudo apt install ./Speechify-Effect-<version>-linux-amd64.deb`, so `apt` also installs the libraries it needs.
 
 ## Run it from source
 
@@ -33,3 +33,4 @@ An [Nx](https://nx.dev) workspace over Bun workspaces.
 
 - **Wayland.** uiohook-napi uses X11. Under GNOME Wayland it needs `DISPLAY` (XWayland), and it only sees keys while an XWayland window has focus.
 - **Clipboard on Linux.** This needs `wl-copy`/`wl-paste` or `xclip`. Only text is saved and restored.
+- **Graphics cards.** The speech model runs on the graphics card through Vulkan (Linux, Windows) or Metal (Mac), and on the processor when there is none. CUDA is not used.

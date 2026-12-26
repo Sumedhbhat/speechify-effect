@@ -1,7 +1,7 @@
 import json
 import math
 import socket
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentParser, ArgumentTypeError, Namespace
 from pathlib import Path
 
 from . import dataset, learned, table, words
@@ -75,13 +75,32 @@ def select_subset(args: Namespace) -> dict:
     return summary(chosen)
 
 
-def picks_from(data: Path, path: Path):
+def picks_from(data: Path, path: Path, split: dataset.Split):
     from .select import Pick
 
     saved = json.loads(path.read_text())
-    by_id = {clip.key: clip for clip in dataset.load_all(data)}
+    if saved["snapshot"] != dataset.snapshot_hash(split.train + split.test):
+        raise ValueError(f"{path} was chosen from clips that have changed since; run select again")
+    by_id = {clip.key: clip for clip in split.train}
+    stray = [row["id"] for row in saved["picks"] if row["id"] not in by_id]
+    if stray:
+        raise ValueError(f"{path} picks {len(stray)} clips outside the training part; run select again")
     picks = [Pick(by_id[row["id"]], row["pool"], row["weight"], 0, 0.0) for row in saved["picks"]]
     return picks, saved["snapshot"]
+
+
+def normalised(picks):
+    from .select import Pick
+
+    total = sum(pick.weight for pick in picks)
+    return [Pick(pick.clip, pick.pool, pick.weight / total, pick.wrong, pick.rate) for pick in picks]
+
+
+def evaluation(clips: list[dataset.Clip], fits, count: int) -> list[dataset.Clip]:
+    usable = [clip for clip in clips if clip.audio and words.cores(clip.target or "") and fits(clip)][:count]
+    if not usable:
+        raise ValueError("no held-out clip can be scored, so a gain could not be measured")
+    return usable
 
 
 def training_picks(args: Namespace, split: dataset.Split):
@@ -96,7 +115,7 @@ def training_picks(args: Namespace, split: dataset.Split):
         ]
         snapshot = dataset.snapshot_hash(split.train + split.test) + "-all"
     else:
-        picks, snapshot = picks_from(args.data, args.selection)
+        picks, snapshot = picks_from(args.data, args.selection, split)
     if args.own_device:
         picks = [pick for pick in picks if pick.clip.device == args.device]
         snapshot += f"-{args.device}"
@@ -119,15 +138,16 @@ def train(args: Namespace) -> dict:
         folder = remember(args.adapters, key, {"family": "parakeet"})
         _, dev = dataset.dev_tail(split.train)
         held = {clip.key for clip in dev}
-        picks = [pick for pick in picks if pick.clip.key not in held and parakeet.fits(pick.clip)]
-        enough([pick.clip for pick in picks])
-        test = [clip for clip in split.test if parakeet.fits(clip)][: args.evaluate]
+        dev = evaluation(dev, parakeet.fits, len(dev))
+        picks = normalised([pick for pick in picks if pick.clip.key not in held and parakeet.fits(pick.clip)])
+        weight = enough([pick.clip for pick in picks])
+        test = evaluation(split.test, parakeet.fits, args.evaluate)
 
         def provenance(before: float, after: float) -> dict:
             facts = record(args.device, [pick.clip for pick in picks], len(test), before, after)
             return {"base": key.base, "data": snapshot, **facts}
 
-        merged = parakeet.train(
+        merged, meta = parakeet.train(
             data=args.data,
             picks=picks,
             dev=dev,
@@ -140,12 +160,20 @@ def train(args: Namespace) -> dict:
             learning_rate=lr_or(args, 5e-5),
             batch=args.batch,
         )
-        return {"merged": str(merged), "dev_clips": len(dev), "eval_clips": len(test)}
+        return {
+            "merged": str(merged),
+            "clips": meta["clips"],
+            "weight": weight,
+            "dev_clips": len(dev),
+            "eval_clips": len(test),
+            "wer_before": round(100 * meta["held_out"]["wer_before"], 2),
+            "wer_after": round(100 * meta["held_out"]["wer_after"], 2),
+        }
     from . import train_whisper as whisper
 
-    picks = [pick for pick in picks if whisper.fits(pick.clip)]
-    weight = enough([pick.clip for pick in picks])
-    test = [clip for clip in split.test if whisper.fits(clip)][: args.evaluate]
+    picks = normalised([pick for pick in picks if whisper.fits(pick.clip)])
+    enough([pick.clip for pick in picks])
+    test = evaluation(split.test, whisper.fits, args.evaluate)
     steps = args.steps or math.ceil(args.epochs * len(picks) / args.batch)
     recipe = Recipe(args.rank, args.alpha, whisper.WHISPER_TARGETS)
     key = Key(model_identity(args.model), recipe.name(), snapshot)
@@ -154,9 +182,9 @@ def train(args: Namespace) -> dict:
     before, _ = whisper.word_error_rate(processor, model, args.data, test)
     del model
     settings = whisper.Settings(args.model, recipe, steps, lr_or(args, 1e-4), args.batch, args.keep_weight, 7)
-    processor, model, layers = whisper.train(args.data, picks, settings)
+    processor, model, layers, seen = whisper.train(args.data, picks, settings)
     after, said = whisper.word_error_rate(processor, model, args.data, test)
-    facts = record(args.device, [pick.clip for pick in picks], len(test), before, after)
+    facts = record(args.device, [pick.clip for pick in seen], len(test), before, after)
     meta = {"base": key.base, "recipe": key.recipe, "family": "whisper", "data": snapshot, **facts}
     merged = whisper.finish(model, layers, meta, folder, processor)
     merged_wer, merged_said = whisper.word_error_rate(processor, model, args.data, test)
@@ -165,7 +193,8 @@ def train(args: Namespace) -> dict:
         "folder": str(folder),
         "merged": str(merged),
         "clips": facts["clips"],
-        "weight": weight,
+        "eligible_clips": len(picks),
+        "weight": facts["weight"],
         "steps": steps,
         "eval_clips": len(test),
         "wer_before": round(100 * before, 2),
@@ -218,6 +247,13 @@ def average(args: Namespace) -> dict:
     return {"out": str(args.out), "devices": combined.meta["devices"], "shares": shares, "left_out": left_out}
 
 
+def positive(text: str) -> int:
+    number = int(text)
+    if number < 1:
+        raise ArgumentTypeError(f"{text} is not a positive whole number")
+    return number
+
+
 def parser() -> ArgumentParser:
     root = ArgumentParser(prog="speechify-learn")
     root.add_argument("--data", type=Path, default=CACHE / "data")
@@ -249,11 +285,11 @@ def parser() -> ArgumentParser:
     step.add_argument("--rank", type=int, default=8)
     step.add_argument("--alpha", type=float, default=16)
     step.add_argument("--lr", type=float)
-    step.add_argument("--steps", type=int, help="the default is --epochs passes over the chosen clips")
-    step.add_argument("--epochs", type=int, default=3)
-    step.add_argument("--batch", type=int, default=4)
+    step.add_argument("--steps", type=positive, help="the default is --epochs passes over the chosen clips")
+    step.add_argument("--epochs", type=positive, default=3)
+    step.add_argument("--batch", type=positive, default=4)
     step.add_argument("--keep-weight", type=float, default=0.3)
-    step.add_argument("--evaluate", type=int, default=40)
+    step.add_argument("--evaluate", type=positive, default=40)
     step.add_argument("--own-device", action="store_true", help="train only on this device's clips, to average later")
     step.add_argument("--all", action="store_true", help="train on every labelled clip instead of the selection")
     step.set_defaults(run=train)

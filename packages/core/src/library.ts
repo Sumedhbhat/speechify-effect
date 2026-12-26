@@ -54,16 +54,17 @@ export const entryFor = (text: string, at: number): Entry => ({
   words: text.split(/\s+/).filter((word) => word !== "").length,
 });
 
-export const Kept = Schema.Struct({
+export const Saved = Schema.Struct({
   ...Entry.fields,
-  raw: Schema.String,
-  model: Schema.String,
-  ms: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  recording: Schema.optionalKey(Schema.String),
+  raw: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
+  ms: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   audio: Schema.optionalKey(Schema.String),
 });
-export type Kept = typeof Kept.Type;
+export type Saved = typeof Saved.Type;
 
-export const recordingName = (at: number) => `${at}.flac`;
+export const flacName = (recording: string) => `${recording}.flac`;
 
 export const millisOf = (samples: number) => Math.floor((samples * 1000) / sampleRate);
 
@@ -72,11 +73,12 @@ export class Library extends Context.Service<
   {
     readonly settings: Effect.Effect<Settings>;
     readonly setSettings: (settings: Settings) => Effect.Effect<void, PlatformError>;
-    readonly record: (kept: Kept) => Effect.Effect<void, PlatformError>;
+    readonly record: (saved: Saved) => Effect.Effect<void, PlatformError>;
     readonly keepRecording: (
       name: string,
       audio: Float32Array,
     ) => Effect.Effect<void, PlatformError>;
+    readonly hasRecorded: (recording: string) => Effect.Effect<boolean, PlatformError>;
     readonly history: (newest: number) => Effect.Effect<ReadonlyArray<Entry>, PlatformError>;
     readonly vocabulary: Effect.Effect<ReadonlyArray<Term>>;
     readonly setVocabulary: (terms: ReadonlyArray<Term>) => Effect.Effect<void, PlatformError>;
@@ -113,12 +115,19 @@ export const inMemoryLibrary = Layer.effect(
   Effect.gen(function* () {
     const settings = yield* Ref.make(defaultSettings);
     const entries = yield* Ref.make<ReadonlyArray<Entry>>([]);
+    const recordings = yield* Ref.make<ReadonlySet<string>>(new Set());
     const terms = yield* Ref.make<ReadonlyArray<Term>>([]);
     return {
       settings: Ref.get(settings),
       setSettings: (next: Settings) => Ref.set(settings, next),
-      record: (kept: Kept) => Ref.update(entries, (all) => [kept, ...all]),
+      record: ({ recording, ...saved }: Saved) =>
+        Effect.andThen(
+          Ref.update(entries, (all) => [saved, ...all]),
+          Ref.update(recordings, (all) => (recording ? new Set([...all, recording]) : all)),
+        ),
       keepRecording: () => Effect.void,
+      hasRecorded: (recording: string) =>
+        Effect.map(Ref.get(recordings), (all) => all.has(recording)),
       history: (newest: number) => Effect.map(Ref.get(entries), (all) => all.slice(0, newest)),
       vocabulary: Ref.get(terms),
       setVocabulary: (next: ReadonlyArray<Term>) => Ref.set(terms, resolveTerms(next)),

@@ -1,15 +1,23 @@
-import { Context, type Stream } from "effect";
+import { Context, type Effect, type Scope } from "effect";
 import type { RecognizerError } from "./errors.ts";
 import type { Transcript } from "./transcript.ts";
 
 export const sampleRate = 16_000;
 
+export interface Streaming {
+  readonly feed: (audio: Float32Array) => Effect.Effect<Transcript, RecognizerError>;
+  readonly finish: Effect.Effect<Transcript, RecognizerError>;
+}
+
+export interface Reserved {
+  readonly stream: Effect.Effect<Streaming, RecognizerError, Scope.Scope>;
+  readonly transcribe: (audio: Float32Array) => Effect.Effect<string, RecognizerError>;
+}
+
 export class Recognizer extends Context.Service<
   Recognizer,
   {
     readonly model: string;
-    readonly transcribe: <E>(
-      audio: Stream.Stream<Float32Array, E>,
-    ) => Stream.Stream<Transcript, E | RecognizerError>;
+    readonly reserve: Effect.Effect<Reserved, never, Scope.Scope>;
   }
 >()("@speechify/core/Recognizer") {}

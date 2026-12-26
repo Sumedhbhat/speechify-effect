@@ -1,14 +1,13 @@
 import {
   defaultSettings,
   describe,
-  Entry,
-  Kept,
   LearnedTable,
   Library,
   mergeLearned,
   PlatformError,
   resolveTerms,
   sampleRate,
+  Saved,
   Settings,
   type Term,
   Vocabulary,
@@ -23,10 +22,15 @@ const historyFile = "history.jsonl";
 const vocabularyFile = "vocabulary.json";
 const recordingsDir = "recordings";
 const learnedDir = "learned";
-
-const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry));
-const encodeKept = Schema.encodeSync(Schema.fromJsonString(Kept));
+const largest = 32_767;
+const smallest = -32_768;
 const decodeTable = Schema.decodeUnknownEffect(Schema.fromJsonString(LearnedTable));
+
+const decodeSaved = Schema.decodeUnknownOption(Schema.fromJsonString(Saved));
+const encodeSaved = Schema.encodeSync(Schema.fromJsonString(Saved));
+
+const savedIn = (lines: string) =>
+  lines.split("\n").flatMap((line) => Option.toArray(decodeSaved(line)));
 
 const attempt = <A>(what: string, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -104,9 +108,16 @@ const learnedIn = (dir: string) =>
     ),
   );
 
+const pcmOf = (audio: Float32Array) => {
+  const samples = new Int16Array(audio.length);
+  for (let i = 0; i < audio.length; i++)
+    samples[i] = Math.round(Math.min(largest, Math.max(smallest, (audio[i] ?? 0) * -smallest)));
+  return samples;
+};
+
 const keepRecordingIn = (dir: string, name: string, audio: Float32Array) =>
   attempt(`creating ${dir}`, () => mkdir(dir, { recursive: true })).pipe(
-    Effect.andThen(Effect.sync(() => encodeFlac(audio, sampleRate))),
+    Effect.andThen(Effect.sync(() => encodeFlac(pcmOf(audio), sampleRate))),
     Effect.flatMap((flac) => writeWhole(join(dir, name), flac)),
   );
 
@@ -127,20 +138,23 @@ export const LibraryIn = (dir: string) =>
           writeWhole(join(dir, settingsFile), JSON.stringify(next, null, 2)).pipe(
             Effect.andThen(Ref.set(settings, next)),
           ),
-        record: (kept: Kept) =>
+        record: (saved: Saved) =>
           attempt("saving the dictation", () =>
-            appendLine(join(dir, historyFile), encodeKept(kept)),
+            appendLine(join(dir, historyFile), encodeSaved(saved)),
           ),
         keepRecording: (name: string, audio: Float32Array) =>
           keepRecordingIn(join(dir, recordingsDir), name, audio),
         learned: learnedIn(join(dir, learnedDir)),
+        hasRecorded: (recording: string) =>
+          Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
+            savedIn(lines).some((saved) => saved.recording === recording),
+          ),
         history: (newest: number) =>
           Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
-            lines
-              .split("\n")
-              .flatMap((line) => Option.toArray(decodeEntry(line)))
+            savedIn(lines)
               .toReversed()
-              .slice(0, newest),
+              .slice(0, newest)
+              .map(({ text, at, words }) => ({ text, at, words })),
           ),
         vocabulary: Ref.get(vocabulary),
         setVocabulary: (terms: ReadonlyArray<Term>) => {

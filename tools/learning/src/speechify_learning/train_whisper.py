@@ -91,8 +91,10 @@ def train(data: Path, picks: list[Pick], settings: Settings):
     chooser = random.Random(settings.seed)
     model.train()
     started = time.time()
+    seen: dict[str, Pick] = {}
     for step in range(1, settings.steps + 1):
         chosen = chooser.choices(picks, weights=[pick.weight for pick in picks], k=settings.batch)
+        seen.update((pick.clip.key, pick) for pick in chosen)
         features, ids, weights = batch_of(processor, data, chosen, settings.keep_weight)
         features, ids, weights = features.to(device()), ids.to(device()), weights.to(device())
         logits = model(input_features=features, decoder_input_ids=ids[:, :-1]).logits
@@ -104,7 +106,7 @@ def train(data: Path, picks: list[Pick], settings: Settings):
         if step == 1 or step % 10 == 0 or step == settings.steps:
             print(f"step {step}/{settings.steps} loss {loss.item():.4f} {time.time() - started:.0f}s", file=sys.stderr)
     model.eval()
-    return processor, model, layers
+    return processor, model, layers, list(seen.values())
 
 
 def transcribe(processor, model, audio_batch: list) -> list[str]:

@@ -16,11 +16,11 @@ Install these before the first build. Without the `-dev` packages the build stop
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential curl git pkg-config unzip libasound2t64 xclip libxtst6 \
+sudo apt-get install -y build-essential curl git pkg-config unzip libasound2t64 xclip libxtst6 libvulkan1 \
   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-`libasound2t64` lets the app record the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys. The rest builds the window.
+`libasound2t64` lets the app record the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys. `libvulkan1` lets the speech model run on the graphics card; without it, the model runs on the processor, which is several times slower. The rest builds the window.
 
 On Wayland, install `wl-clipboard` instead of `xclip`. There, the key is only seen while an XWayland window has focus.
 
@@ -150,13 +150,14 @@ Then switch on **Use learned words** in Settings. Training a LoRA needs an NVIDI
 
 ## If something goes wrong
 
-| What you see                                                                                     | What to do                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                          |
-| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server. |
-| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                          |
-| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                          |
-| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                        |
+| What you see                                                                                     | What to do                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                                 |
+| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server.        |
+| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                                 |
+| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                 |
+| The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver. |
+| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                               |
 
 ## Keep this guide true
 

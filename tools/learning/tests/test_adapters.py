@@ -23,6 +23,7 @@ def trained(seed: int, device: str, weight: float, after: float = 0.1, ids=None)
         "device": device,
         "data": device,
         "clips": 5,
+        "minutes": 0.5,
         "weight": weight,
         "corrected_words": {"edited": 0, "teacher": int(weight)},
         "clip_ids": ids if ids is not None else [f"{device}-{n}.flac" for n in range(5)],
@@ -67,6 +68,9 @@ def test_the_merge_refuses_adapters_it_cannot_weigh_or_that_learned_from_the_sam
     old = Adapter({key: value for key, value in laptop.meta.items() if key != "weight"}, laptop.pairs)
     with pytest.raises(ValueError, match="old has no weight; train it again"):
         average([("laptop", laptop), ("old", old)])
+    broken = Adapter({**laptop.meta, "held_out": {"clips": 20, "wer_before": 0.2}}, laptop.pairs)
+    with pytest.raises(ValueError, match="broken has a malformed record"):
+        average([("broken", broken)])
     _, desktop = trained(2, "desktop", 100, ids=["laptop-1.flac", "desktop-9.flac"])
     with pytest.raises(ValueError, match="laptop and desktop share 1"):
         average([("laptop", laptop), ("desktop", desktop)])

@@ -22,20 +22,20 @@ export {
   entryFor,
   historyShown,
   inMemoryLibrary,
+  flacName,
   Key,
-  Kept,
   Library,
   millisOf,
-  recordingName,
+  Saved,
   Settings,
   SettingsChanges,
   wordsFor,
 } from "./library.ts";
 export { type DeviceTable, Learned, LearnedTable, mergeLearned } from "./learned.ts";
-export { type Dictated, Keeper } from "./keeping.ts";
+export { Recordings, type Unconverted } from "./recordings.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
 export { Feedback, type KeyEvent, Keys, Microphone, Paste, type Recording } from "./platform.ts";
-export { Recognizer, sampleRate } from "./recognizer.ts";
+export { Recognizer, type Reserved, sampleRate, type Streaming } from "./recognizer.ts";
 export { nothingRemembered, remember, type Remembered, snapshot } from "./replay.ts";
 export { run } from "./run.ts";
 export { start } from "./start.ts";
@@ -51,3 +51,4 @@ export {
 export { addTerm, removeTerm, resolveTerms, Term, Vocabulary } from "./text/terms.ts";
 export { Timing, timingTracer } from "./timing.ts";
 export { fullText, Transcript } from "./transcript.ts";
+export { type Kept, keptNowhere, type LeftOver, Unfinished } from "./unfinished.ts";

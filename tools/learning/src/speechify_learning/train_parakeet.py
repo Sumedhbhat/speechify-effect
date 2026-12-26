@@ -21,7 +21,8 @@ def fits(clip: Clip) -> bool:
 
 def word_error_rate(model, data: Path, clips: list[Clip]) -> float:
     found = model.transcribe([str(clip.audio_path(data)) for clip in clips], batch_size=8)
-    said = [getattr(each, "text", each) for each in (found[0] if isinstance(found, tuple) else found)]
+    best = [each[0] if isinstance(each, list) else each for each in (found[0] if isinstance(found, tuple) else found)]
+    said = [getattr(each, "text", each) for each in best]
     wrong = sum(errors(cores(text), cores(clip.target or "")) for text, clip in zip(said, clips, strict=True))
     return wrong / max(sum(len(cores(clip.target or "")) for clip in clips), 1)
 
@@ -56,14 +57,19 @@ def train(
     epochs: int = 3,
     learning_rate: float = 5e-5,
     batch: int = 8,
-) -> Path:
+) -> tuple[Path, dict]:
     import lightning.pytorch as pl
     from nemo.collections.asr.models import ASRModel
 
     model = ASRModel.from_pretrained(model_name) if not Path(model_name).exists() else ASRModel.restore_from(model_name)
     before = word_error_rate(model.eval(), data, test)
+    for parameter in model.parameters():
+        parameter.requires_grad_(False)
     encoder = model.encoder
     layers = attach(encoder, recipe)
+    lora = {id(parameter) for layer in layers.values() for parameter in (layer.down, layer.up)}
+    if any(id(parameter) not in lora for parameter in model.parameters() if parameter.requires_grad):
+        raise ValueError("something besides the LoRA would train, so the adapter could not reproduce it")
     model.setup_training_data(_loader(manifest(data, picks, out / "train.json"), batch, shuffle=True))
     model.setup_validation_data(_loader(manifest(data, dev, out / "dev.json"), batch, shuffle=False))
     model.setup_optimization(
@@ -100,7 +106,7 @@ def train(
     merge(encoder)
     merged = out / "merged.nemo"
     model.save_to(str(merged))
-    return merged
+    return merged, meta
 
 
 def _loader(path: Path, batch: int, shuffle: bool) -> dict:

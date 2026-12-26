@@ -1,7 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Speechify",
-  "identifier": "org.sumedhbhat.speechify",
+  "productName": "Speechify Effect",
+  "mainBinaryName": "speechify-effect",
+  "identifier": "org.sumedhbhat.speechify-effect",
   "version": "../../package.json",
   "build": {
     "beforeDevCommand": "bun run --filter @speechify/ui dev",
@@ -13,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Speechify",
+        "title": "Speechify Effect",
         "width": 440,
         "height": 340,
         "minWidth": 320,
@@ -22,7 +23,7 @@
       },
       {
         "label": "bar",
-        "title": "Speechify bar",
+        "title": "Speechify Effect bar",
         "url": "bar.html",
         "width": 420,
         "height": 64,
@@ -68,6 +69,7 @@
           "libasound2t64",
           "libayatana-appindicator3-1",
           "libxtst6",
+          "libvulkan1",
           "xclip | wl-clipboard"
         ]
       }

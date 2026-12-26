@@ -1,0 +1,54 @@
+import { type Cause, Deferred, Effect, Exit, Queue, Stream } from "effect";
+import type { PlatformError } from "./errors.ts";
+import type { Recording } from "./platform.ts";
+import { sampleRate } from "./recognizer.ts";
+import type { Kept } from "./unfinished.ts";
+
+export const longest = 20 * 60 * sampleRate;
+
+export const keep = (recording: Recording, kept: Kept | undefined) =>
+  Effect.gen(function* () {
+    const heard = yield* Queue.unbounded<Float32Array, PlatformError | Cause.Done>();
+    const capped = yield* Deferred.make<void>();
+    let count = 0;
+    let keeping = kept;
+
+    const write = (audio: Float32Array) =>
+      keeping === undefined
+        ? Effect.void
+        : keeping.append(audio).pipe(
+            Effect.catch((error) => {
+              keeping = undefined;
+              return Effect.logWarning(
+                "the recording is no longer kept while you speak",
+                error.message,
+              );
+            }),
+          );
+
+    const cap = Effect.gen(function* () {
+      yield* Effect.logWarning("the recording reached 20 minutes and was stopped");
+      yield* recording.stop;
+      yield* Deferred.succeed(capped, undefined);
+    });
+
+    const hear = (chunk: Float32Array) =>
+      Effect.gen(function* () {
+        const audio = chunk.subarray(0, longest - count);
+        count += audio.length;
+        yield* write(audio);
+        yield* Queue.offer(heard, audio);
+        if (count < longest) return true;
+        yield* cap;
+        return false;
+      });
+
+    const fiber = yield* recording.audio.pipe(
+      Stream.runForEachWhile(hear),
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit) ? Queue.end(heard) : Queue.failCause(heard, exit.cause),
+      ),
+      Effect.forkScoped,
+    );
+    return { heard, capped, fiber, samples: Effect.sync(() => count) };
+  });

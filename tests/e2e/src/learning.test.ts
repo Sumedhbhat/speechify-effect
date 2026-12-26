@@ -1,4 +1,4 @@
-import { Kept, type Message, sampleRate, type SettingsChanges } from "@speechify/core";
+import { type Message, sampleRate, Saved, type SettingsChanges } from "@speechify/core";
 import {
   type App,
   type Clip,
@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { test } from "node:test";
 
-const decodeKept = Schema.decodeUnknownSync(Schema.fromJsonString(Kept));
+const decodeKept = Schema.decodeUnknownSync(Schema.fromJsonString(Saved));
 const largestSample = 32_767;
 
 const keptIn = (app: App) =>
@@ -24,8 +24,11 @@ const keptIn = (app: App) =>
     .filter((line) => line !== "")
     .map((line) => decodeKept(line));
 
-const asInts = (audio: Float32Array) =>
-  Array.from(audio, (sample) => Math.round(Math.max(-1, Math.min(1, sample)) * largestSample));
+const decodedInts = (audio: Float32Array) =>
+  Array.from(audio, (sample) => Math.round(sample * largestSample));
+
+const keptInts = (audio: Float32Array) =>
+  Array.from(audio, (sample) => Math.trunc(Math.max(-1, Math.min(1, sample)) * largestSample) + 0);
 
 const lastHeard = (messages: ReadonlyArray<Message>, dictation: number) =>
   messages
@@ -65,10 +68,11 @@ test("each dictation keeps what the model heard, its name, the length and the ex
     for (const clip of clips.slice(0, 3)) {
       const { dictation, pasted } = await dictate(app, clip);
       const kept = keptIn(app).at(-1);
-      assert.ok(kept?.audio);
+      assert.ok(kept?.audio && kept.recording);
+      assert.equal(kept.audio, `${kept.recording}.flac`);
       assert.equal(kept.text, pasted);
       assert.equal(kept.raw, lastHeard(app.messages, dictation));
-      assert.ok(errorRate(clip.transcript, kept.raw) <= 0.15, kept.raw);
+      assert.ok(errorRate(clip.transcript, kept.raw ?? "") <= 0.15, kept.raw);
       assert.equal(kept.model, model);
       const sound = samples(clip);
       assert.equal(kept.ms, Math.floor((sound.length * 1000) / sampleRate));
@@ -84,7 +88,7 @@ test("each dictation keeps what the model heard, its name, the length and the ex
       const decoded = await decoder.decodeFile(readFileSync(join(app.data, "recordings", name)));
       await decoder.reset();
       assert.equal(decoded.sampleRate, sampleRate);
-      assert.deepEqual(asInts(decoded.channelData[0] ?? new Float32Array()), asInts(sound));
+      assert.deepEqual(decodedInts(decoded.channelData[0] ?? new Float32Array()), keptInts(sound));
     }
   } finally {
     decoder.free();

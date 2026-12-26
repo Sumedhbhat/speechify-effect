@@ -103,7 +103,7 @@ jobs:
           bunx tauri build --ci --config tauri.bundle.json --config "{\"version\":\"$VERSION\"}" --bundles ${{ matrix.bundles }} -- --locked
           cd ../..
           node apps/desktop/scripts/check-bundle.ts
-          test "$(target/release/speechify --version | tr -d '\r')" = "speechify $VERSION"
+          test "$(target/release/speechify-effect --version | tr -d '\r')" = "speechify $VERSION"
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push'
         with:
@@ -113,7 +113,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p artifacts
-          cp target/release/bundle/deb/*.deb "artifacts/Speechify-$VERSION-linux-amd64.deb"
+          cp target/release/bundle/deb/*.deb "artifacts/Speechify-Effect-$VERSION-linux-amd64.deb"
       - name: Sign and collect the macOS installer
         if: runner.os == 'macOS'
         env:
@@ -121,20 +121,20 @@ jobs:
           MACOS_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
           REQUIRE_SIGNING: ${{ needs.version.outputs.channel != 'none' && '1' || '' }}
         run: |
-          bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/Speechify.app "$VERSION" artifacts
-          entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/Speechify.app/Contents/MacOS/speechify-node 2>/dev/null)"
+          bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/"Speechify Effect.app" "$VERSION" artifacts
+          entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/"Speechify Effect.app"/Contents/MacOS/speechify-node 2>/dev/null)"
           grep -q allow-jit <<<"$entitlements"
           grep -q device.audio-input <<<"$entitlements"
       - name: Load the native modules with the signed Node
         if: runner.os == 'macOS'
         run: |
-          cd target/release/bundle/macos/Speechify.app/Contents/Resources/sidecar
+          cd "target/release/bundle/macos/Speechify Effect.app/Contents/Resources/sidecar"
           ../../MacOS/speechify-node -e 'require("decibri"); require("uiohook-napi")'
       - name: Collect the Windows installer
         if: runner.os == 'Windows'
         run: |
           mkdir -p artifacts
-          cp target/release/bundle/nsis/*-setup.exe "artifacts/Speechify-$VERSION-windows-x64-installer.exe"
+          cp target/release/bundle/nsis/*-setup.exe "artifacts/Speechify-Effect-$VERSION-windows-x64-installer.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.platform }}

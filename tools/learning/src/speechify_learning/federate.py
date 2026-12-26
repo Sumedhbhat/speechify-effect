@@ -1,3 +1,4 @@
+import math
 from itertools import combinations
 
 import torch
@@ -5,15 +6,32 @@ import torch
 from .lora import Adapter
 
 SAME = ("base", "recipe")
-NEEDED = ("weight", "clip_ids", "held_out", "corrected_words")
+NEEDED = ("device", "clips", "minutes", "weight", "corrected_words", "clip_ids", "held_out")
+
+
+def _count(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
+
+
+def _malformed(meta: dict) -> str | None:
+    missing = [key for key in NEEDED if key not in meta]
+    if missing:
+        return f"has no {', '.join(missing)}"
+    held, corrected = meta["held_out"], meta["corrected_words"]
+    if not isinstance(held, dict) or not isinstance(corrected, dict) or not isinstance(meta["clip_ids"], list):
+        return "has a malformed record"
+    numbers = [meta["clips"], meta["minutes"], meta["weight"], held.get("wer_before"), held.get("wer_after")]
+    if not all(_count(number) for number in numbers + list(corrected.values())):
+        return "has a malformed record"
+    return None
 
 
 def judge(named: list[tuple[str, Adapter]]) -> tuple[list[tuple[str, Adapter]], list[dict]]:
     kept, left_out = [], []
     for name, adapter in named:
-        missing = [key for key in NEEDED if key not in adapter.meta]
-        if missing:
-            raise ValueError(f"{name} has no {', '.join(missing)}; train it again with this version of the tool")
+        problem = _malformed(adapter.meta)
+        if problem:
+            raise ValueError(f"{name} {problem}; train it again with this version of the tool")
         held = adapter.meta["held_out"]
         if held["wer_after"] >= held["wer_before"]:
             reason = f"its held-out error rate went from {held['wer_before']:.2%} to {held['wer_after']:.2%}"
@@ -72,8 +90,8 @@ def _combined(first: dict, adapters: list[Adapter], weights: torch.Tensor) -> di
     return {
         **{key: first.get(key) for key in SAME},
         "weight": sum(meta["weight"] for meta in metas),
-        "clips": sum(meta.get("clips", 0) for meta in metas),
-        "minutes": round(sum(meta.get("minutes", 0) for meta in metas), 1),
+        "clips": sum(meta["clips"] for meta in metas),
+        "minutes": round(sum(meta["minutes"] for meta in metas), 1),
         "corrected_words": {
             kind: sum(meta["corrected_words"].get(kind, 0) for meta in metas) for kind in ("edited", "teacher")
         },

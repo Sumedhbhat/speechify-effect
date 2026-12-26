@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 const blockSize = 4096;
-const largestSample = 32767;
 const largestRice = 14;
 const largestOrder = 4;
 
@@ -183,15 +182,7 @@ const streamInfo = (out: Writer, samples: Int16Array, rate: number) => {
     out.put(byte, 8);
 };
 
-export const toSamples = (audio: Float32Array) => {
-  const samples = new Int16Array(audio.length);
-  for (let i = 0; i < audio.length; i++)
-    samples[i] = Math.round(Math.min(1, Math.max(-1, audio[i] ?? 0)) * largestSample);
-  return samples;
-};
-
-export const encodeFlac = (audio: Float32Array, rate: number) => {
-  const samples = toSamples(audio);
+export const encodeFlac = (samples: Int16Array, rate: number) => {
   const out = bitWriter(samples.length);
   streamInfo(out, samples, rate);
   for (let start = 0, index = 0; start < samples.length; start += blockSize, index++)
