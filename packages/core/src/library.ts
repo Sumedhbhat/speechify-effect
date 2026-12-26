@@ -1,5 +1,6 @@
 import { Context, Effect, Layer, Ref, Schema } from "effect";
 import type { PlatformError } from "./errors.ts";
+import { Channel } from "./updates.ts";
 import { resolveTerms, type Term } from "./text/terms.ts";
 
 const defaulted = <A>(schema: Schema.Codec<A, A>, value: A) =>
@@ -9,6 +10,7 @@ export const Key = Schema.Literals(["RightShift", "RightAlt", "RightControl"]);
 export type Key = typeof Key.Type;
 
 export const Settings = Schema.Struct({
+  channel: Schema.optionalKey(Channel),
   cleanup: defaulted(Schema.Boolean, true),
   bar: defaulted(Schema.Boolean, true),
   key: defaulted(Key, "RightShift"),
@@ -24,6 +26,7 @@ export const defaultSettings: Settings = Schema.decodeSync(Settings)({});
 export const historyShown = 200;
 
 export const SettingsChanges = Schema.Struct({
+  channel: Schema.optionalKey(Channel),
   cleanup: Schema.optionalKey(Schema.Boolean),
   bar: Schema.optionalKey(Schema.Boolean),
   key: Schema.optionalKey(Key),

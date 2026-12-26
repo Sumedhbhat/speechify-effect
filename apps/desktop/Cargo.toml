@@ -15,6 +15,11 @@ path = "src/main.rs"
 tauri-build = { workspace = true }
 
 [dependencies]
+reqwest = { workspace = true }
+rustls = { workspace = true }
+semver = { workspace = true }
+serde_json = { workspace = true }
+tauri-plugin-updater = { workspace = true }
 shared_child = { workspace = true }
 tauri = { workspace = true, features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-single-instance = { workspace = true }
