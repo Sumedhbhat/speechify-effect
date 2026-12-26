@@ -196,3 +196,7 @@ test("cleanup keeps names you saved even when they look like fillers or stutters
   assert.equal(await words("call eom tomorrow"), "Call Um tomorrow");
   assert.equal(await words("fufu"), "foo foo");
 });
+
+test("proof: a failure on macOS lets the later parts run", () => {
+  assert.notEqual(process.platform, "darwin");
+});

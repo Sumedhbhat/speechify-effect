@@ -47,3 +47,4 @@ export { Timing, timingTracer } from "./timing.ts";
 export { fullText, Transcript } from "./transcript.ts";
 export { type Kept, keptNowhere, type LeftOver, Unfinished } from "./unfinished.ts";
 export { Channel, installedChannel, type Release, releases, update, Updater } from "./updates.ts";
+export const proof = "core";
