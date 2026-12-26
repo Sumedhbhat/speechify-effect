@@ -37,7 +37,14 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 xcode-select --install
 ```
 
-Then install Bun, Rust and Node as above. Node must be the arm64 build, because the microphone package has no Intel one. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
+Then install Bun, Rust and Node as above. Node must be the arm64 build, because the microphone package has no Intel one.
+
+Speechify needs two permissions on macOS, both under System Settings → Privacy & Security:
+
+- **Accessibility**, to hear the dictation key and to paste. On first start macOS asks for it, and the window says Speechify is waiting for it, with a button that opens the right page. Turn Speechify on there and it carries on by itself within a second or two; you don't need to restart it.
+- **Microphone**, which macOS asks for the first time you dictate. If it is refused, the window says so and links to the Microphone page.
+
+When you run from source, macOS asks on behalf of the terminal you started it from, so turn that terminal on instead.
 
 ### Windows
 
@@ -69,7 +76,7 @@ If both checks pass, your setup is complete. `cargo check` compiles the desktop 
 bun run tauri dev
 ```
 
-On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. When the window says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
+On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. The window opens on History; the Status page shows the download. When Status says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
 
 ## 4. Check a change
 
@@ -143,6 +150,8 @@ ollama pull gemma3:4b
 | `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                 |
 | The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver. |
 | `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                               |
+| `Waiting for permission` on macOS, or `Accessibility API is disabled!` in `speechify.log`        | Turn Speechify (or your terminal) on in System Settings → Privacy & Security → Accessibility. Speechify starts listening for the key by itself.       |
+| `Speechify stopped` with log lines under it                                                      | The lines are the end of `speechify.log` in the app's data folder; the window shows where. Include them when you report the problem.                  |
 
 ## Keep this guide true
 

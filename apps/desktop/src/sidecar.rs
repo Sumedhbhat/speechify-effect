@@ -1,5 +1,8 @@
 use crate::process::{Process, start};
+use std::collections::VecDeque;
 use std::process::Command;
+use std::sync::mpsc::channel;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const LINE: &str = "sidecar://line";
@@ -8,6 +11,8 @@ pub const EXIT: &str = "sidecar://exit";
 const LOG: &str = "speechify.log";
 const OLD_LOG: &str = "speechify.old.log";
 const LOG_LIMIT: u64 = 1_000_000;
+const LAST_LINES: usize = 20;
+const LOG_DRAIN: Duration = Duration::from_secs(1);
 
 struct Log {
     dir: std::path::PathBuf,
@@ -42,15 +47,21 @@ impl Log {
     }
 }
 
-fn keep_log(stderr: std::process::ChildStderr, dir: &std::path::Path) {
+fn keep_log(stderr: impl std::io::Read, dir: &std::path::Path) -> Vec<String> {
     use std::io::BufRead;
     let mut log = Log::open(dir);
+    let mut last = VecDeque::with_capacity(LAST_LINES);
     for line in std::io::BufReader::new(stderr)
         .lines()
         .map_while(std::result::Result::ok)
     {
         log.write(&line);
+        if last.len() == LAST_LINES {
+            last.pop_front();
+        }
+        last.push_back(line);
     }
+    last.into()
 }
 
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
@@ -62,7 +73,11 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
             .env("SPEECHIFY_DATA", &data),
     )?;
     app.manage(process);
-    std::thread::spawn(move || keep_log(stderr, &data));
+    let log = data.join(LOG);
+    let (last_lines, has_last_lines) = channel();
+    std::thread::spawn(move || {
+        let _ = last_lines.send(keep_log(stderr, &data));
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         let status = output.forward(|line| {
@@ -70,7 +85,13 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
                 eprintln!("speechify: the window missed a line: {error}");
             }
         });
-        let _ = app.emit(EXIT, status.and_then(|status| status.code()));
+        let lines = has_last_lines.recv_timeout(LOG_DRAIN).unwrap_or_default();
+        let exit = serde_json::json!({
+            "status": status.map(|status| status.to_string()),
+            "lines": lines,
+            "log": log,
+        });
+        let _ = app.emit(EXIT, exit);
     });
     Ok(())
 }
@@ -120,4 +141,21 @@ fn without_console(_: &mut Command) {}
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]
 pub fn send(process: State<'_, Process>, line: String) -> Result<(), String> {
     process.send(&line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LAST_LINES, LOG, keep_log};
+
+    #[test]
+    fn the_log_keeps_every_line_and_hands_back_the_last_ones() {
+        let dir = std::env::temp_dir().join(format!("speechify-log-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temporary folder");
+        let written: Vec<String> = (0..LAST_LINES + 5).map(|n| format!("line {n}")).collect();
+        let last = keep_log(written.join("\n").as_bytes(), &dir);
+        assert_eq!(last, written[5..]);
+        let kept = std::fs::read_to_string(dir.join(LOG)).expect("the log is written");
+        assert_eq!(kept.lines().collect::<Vec<_>>(), written);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

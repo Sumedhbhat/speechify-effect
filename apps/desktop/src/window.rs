@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Manager, Window, WindowEvent};
+use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 pub const MAIN: &str = "main";
 
@@ -15,4 +15,33 @@ pub fn hide_main_instead_of_closing(window: &Window, event: &WindowEvent) {
         api.prevent_close();
         let _ = window.hide();
     }
+}
+
+#[tauri::command]
+pub fn open_permission_settings(window: WebviewWindow, permission: &str) -> Result<(), String> {
+    if window.label() != MAIN {
+        return Err("Only the main window can open System Settings.".into());
+    }
+    let pane = match permission {
+        "Accessibility" => "Privacy_Accessibility",
+        "Microphone" => "Privacy_Microphone",
+        _ => return Err(format!("Speechify does not ask for {permission} permission.")),
+    };
+    open_settings(&format!(
+        "x-apple.systempreferences:com.apple.preference.security?{pane}"
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn open_settings(page: &str) -> Result<(), String> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg(page)
+        .status()
+        .map_err(|error| error.to_string())?;
+    if status.success() { Ok(()) } else { Err(format!("open stopped with {status}")) }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_settings(_: &str) -> Result<(), String> {
+    Err("Only macOS asks for this permission.".into())
 }

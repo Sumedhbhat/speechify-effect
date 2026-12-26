@@ -2,13 +2,14 @@ import { defaultSettings } from "@speechify/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { History } from "./pages/History.tsx";
+import { Permission, Problem } from "./Permission.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Status } from "./pages/Status.tsx";
 import { Updates } from "./pages/Updates.tsx";
 import { Words } from "./pages/Words.tsx";
 import { useStatus } from "./useStatus.ts";
 
-const pages = ["Status", "History", "Words", "Settings"] as const;
+const pages = ["History", "Status", "Words", "Settings"] as const;
 type Page = (typeof pages)[number];
 
 const useVersion = () => {
@@ -22,7 +23,7 @@ const useVersion = () => {
 export const App = () => {
   const { status, connected } = useStatus();
   const version = useVersion();
-  const [page, setPage] = useState<Page>("Status");
+  const [page, setPage] = useState<Page>("History");
   const { key, handsFree } = status.settings ?? defaultSettings;
 
   return (
@@ -39,6 +40,15 @@ export const App = () => {
           </button>
         ))}
       </nav>
+      {page !== "Status" && status.permission && <Permission permission={status.permission} />}
+      {page !== "Status" && status.error && (
+        <aside className="banner" aria-label="Problem">
+          <Problem problem={status.error} />
+          <button type="button" className="more" onClick={() => setPage("Status")}>
+            Details
+          </button>
+        </aside>
+      )}
       {page === "Status" && <Status status={status} dictationKey={key} handsFree={handsFree} />}
       {page === "History" && <History key={status.saved} />}
       {page === "Words" && <Words terms={status.terms} />}

@@ -1,5 +1,6 @@
 import { Effect, type Layer } from "effect";
-import { describe } from "./errors.ts";
+import { checkAccess } from "./access.ts";
+import { failure } from "./errors.ts";
 import { Models, type Progress, referenceModel } from "./models.ts";
 import { Feedback } from "./platform.ts";
 import type { Recognizer } from "./recognizer.ts";
@@ -29,6 +30,7 @@ const prepareAndRun = <E>(
   Effect.gen(function* () {
     const models = yield* Models;
     const downloaded = { happened: false };
+    yield* checkAccess;
     yield* feedback.report({ _tag: "Loading" });
     const modelPath = yield* models.ensure(referenceModel, reportSteps(feedback, downloaded));
     if (downloaded.happened) yield* feedback.report({ _tag: "Loading" });
@@ -39,6 +41,6 @@ export const start = <E>(recognizerFor: (modelPath: string) => Layer.Layer<Recog
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     yield* prepareAndRun(recognizerFor, feedback).pipe(
-      Effect.catch((error) => feedback.report({ _tag: "Failed", message: describe(error) })),
+      Effect.catch((error) => feedback.report(failure(error))),
     );
   });

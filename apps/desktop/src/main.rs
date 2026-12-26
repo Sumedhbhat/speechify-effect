@@ -23,7 +23,8 @@ fn main() {
             bar::set_bar,
             updates::release_page,
             updates::download_update,
-            updates::install_update
+            updates::install_update,
+            window::open_permission_settings
         ])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {

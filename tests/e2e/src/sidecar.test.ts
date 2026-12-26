@@ -109,3 +109,39 @@ test(
     assert.deepEqual(announcedWords(restarted), [[{ written: "Kubernetes", heard: [] }]]);
   },
 );
+
+const onMac = { skip: process.platform !== "darwin" && "needs macOS" };
+const outlivesTheHook = 3_000;
+
+test(
+  "on a Mac the sidecar checks Accessibility before reading keys and stays alive to answer",
+  onMac,
+  async () => {
+    const data = mkdtempSync(join(tmpdir(), "speechify-mac-"));
+    const sidecar = startSidecar(data);
+    const messages: Array<Message> = [];
+    const reading = readAllLines(sidecar, (message) => messages.push(message));
+    try {
+      sidecar.stdin.write(
+        `${JSON.stringify({ _tag: "AddTerm", id: "add", term: { written: "Priya", heard: [] } })}\n`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, outlivesTheHook));
+      sidecar.stdin.end();
+      await withinDeadline(Promise.all([reading, exited(sidecar)]), sidecar);
+    } finally {
+      if (sidecar.exitCode === null && sidecar.signalCode === null) sidecar.kill("SIGKILL");
+    }
+    assert.equal(sidecar.signalCode, null);
+    assert.equal(sidecar.exitCode, 0);
+    assert.ok(messages.some((message) => message._tag === "Answer" && message.id === "add"));
+    const events = messages.flatMap((message) =>
+      message._tag === "Numbered" ? [message.event] : [],
+    );
+    const waiting = events.some(
+      (event) => event._tag === "NeedsPermission" && event.permission === "Accessibility",
+    );
+    const started = events.some((event) => event._tag === "Loading");
+    assert.ok(waiting || started, JSON.stringify(events));
+    assert.ok(!events.some((event) => event._tag === "Failed"), JSON.stringify(events));
+  },
+);

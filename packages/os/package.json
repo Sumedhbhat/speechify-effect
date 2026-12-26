@@ -17,6 +17,7 @@
     "@speechify/core": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7",
+    "koffi": "3.5.0",
     "uiohook-napi": "1.5.5"
   }
 }
