@@ -7,6 +7,6 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "effect": "4.1.7"
+    "effect": "4.2.1"
   }
 }
