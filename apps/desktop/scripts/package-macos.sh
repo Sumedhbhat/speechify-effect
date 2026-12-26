@@ -7,7 +7,7 @@ out="$3"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 entitlements="$here/../Entitlements.plist"
 node="$app/Contents/MacOS/speechify-node"
-name="Speechify-$version-mac-arm64"
+name="Speechify-Effect-$version-mac-arm64"
 mkdir -p "$out"
 
 import_identity() {
@@ -55,7 +55,7 @@ stage="$(mktemp -d)"
 cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 for attempt in 1 2 3 4 5; do
-  if hdiutil create -volname Speechify -srcfolder "$stage" -ov -format UDZO "$out/$name.dmg"; then break; fi
+  if hdiutil create -volname "Speechify Effect" -srcfolder "$stage" -ov -format UDZO "$out/$name.dmg"; then break; fi
   if [ "$attempt" = 5 ]; then exit 1; fi
   echo "hdiutil failed (attempt $attempt), retrying" >&2
   sleep 5
