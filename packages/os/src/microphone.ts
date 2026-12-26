@@ -1,15 +1,20 @@
 import { Microphone, PlatformError, sampleRate } from "@speechify/core";
 import { Cause, Effect, Layer, Queue, Stream } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const bytesPerSample = 4;
 const chunkBytes = (sampleRate / 1000) * 160 * bytesPerSample;
 const gracefulStop = "1 second";
 
+const macFfmpegLocations = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"];
+
+const macFfmpeg = () => macFfmpegLocations.find((path) => existsSync(path)) ?? "ffmpeg";
+
 const recorders: Partial<Record<NodeJS.Platform, readonly [string, ReadonlyArray<string>]>> = {
   linux: ["arecord", ["-q", "-t", "raw", "-f", "FLOAT_LE", "-r", `${sampleRate}`, "-c", "1"]],
   darwin: [
-    "ffmpeg",
+    macFfmpeg(),
     [
       "-loglevel",
       "error",

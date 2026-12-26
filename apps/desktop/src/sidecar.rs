@@ -1,5 +1,4 @@
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -18,8 +17,7 @@ pub struct Sidecar {
 
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
     let models = app.path().app_data_dir()?.join("models");
-    let mut child = Command::new(node())
-        .arg(program())
+    let mut child = command(app)?
         .env("SPEECHIFY_MODELS", models)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -77,13 +75,39 @@ pub fn stop(app: &AppHandle) {
     let _ = child.wait();
 }
 
-fn node() -> PathBuf {
-    std::env::var_os("SPEECHIFY_NODE").map_or_else(|| PathBuf::from("node"), PathBuf::from)
+#[cfg(debug_assertions)]
+fn command(_: &AppHandle) -> tauri::Result<Command> {
+    use std::path::PathBuf;
+    let node = std::env::var_os("SPEECHIFY_NODE").map_or_else(|| PathBuf::from("node"), PathBuf::from);
+    let mut command = Command::new(node);
+    command.arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sidecar/src/main.ts"));
+    Ok(command)
 }
 
-fn program() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sidecar/src/main.ts")
+#[cfg(not(debug_assertions))]
+fn command(app: &AppHandle) -> tauri::Result<Command> {
+    let executable = std::env::current_exe()?;
+    let beside = executable
+        .parent()
+        .ok_or_else(|| std::io::Error::other("the app has no folder"))?;
+    let mut command = Command::new(beside.join(format!("speechify-node{}", std::env::consts::EXE_SUFFIX)));
+    command
+        .arg(app.path().resource_dir()?.join("sidecar").join("main.mjs"))
+        .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_PATH");
+    without_console(&mut command);
+    Ok(command)
 }
+
+#[cfg(all(not(debug_assertions), windows))]
+fn without_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(all(not(debug_assertions), not(windows)))]
+fn without_console(_: &mut Command) {}
 
 #[tauri::command]
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]

@@ -85,6 +85,16 @@ bun run test
 
 The dictation test holds a replayed key through eight recorded clips, feeds them to the real model, and checks the live text and the pasted text against the human transcripts. It downloads the model once and needs no microphone. Playwright tests the window.
 
+## 5. Build an installer
+
+```sh
+bunx nx run @speechify/desktop:build
+```
+
+The installers land in `target/release/bundle`. CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
+
+A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
+
 ## If something goes wrong
 
 | What you see                                                                                     | What to do                                                                                                                                     |
@@ -97,4 +107,4 @@ The dictation test holds a replayed key through eight recorded clips, feeds them
 
 ## Keep this guide true
 
-A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.
+A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` and `.github/workflows/release.yml` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.

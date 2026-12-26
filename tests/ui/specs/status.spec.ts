@@ -10,6 +10,7 @@ test("the window follows the model from download to ready", async ({ page }) => 
   await expect(page.getByRole("heading")).toHaveText("Loading the speech model");
   await app.say({ _tag: "Ready" });
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await expect(page.getByText("Speechify 0.1.0-test")).toBeVisible();
 });
 
 test("live text shows while dictating, then the pasted text stays", async ({ page }) => {

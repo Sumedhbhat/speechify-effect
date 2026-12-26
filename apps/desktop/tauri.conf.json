@@ -2,6 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Speechify",
   "identifier": "org.sumedhbhat.speechify",
+  "version": "../../package.json",
   "build": {
     "beforeDevCommand": "bun run --filter @speechify/ui dev",
     "devUrl": "http://127.0.0.1:5173",
@@ -38,10 +39,20 @@
     "shortDescription": "Local streaming voice dictation",
     "longDescription": "Hold Right Shift, speak, and the text is pasted into the app you are using. The speech model runs on your own machine.",
     "macOS": {
-      "minimumSystemVersion": "12.0",
+      "minimumSystemVersion": "13.5",
       "entitlements": "Entitlements.plist",
       "infoPlist": "Info.plist"
     },
-    "linux": { "deb": { "depends": ["libasound2t64"] } }
+    "linux": {
+      "deb": {
+        "depends": [
+          "libasound2t64",
+          "libayatana-appindicator3-1",
+          "alsa-utils",
+          "libxtst6",
+          "xclip | wl-clipboard"
+        ]
+      }
+    }
   }
 }

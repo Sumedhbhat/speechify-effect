@@ -7,3 +7,5 @@ apps/desktop/gen/
 test-results/
 playwright-report/
 .fake/
+apps/desktop/sidecar/
+apps/desktop/binaries/

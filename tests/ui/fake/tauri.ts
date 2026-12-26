@@ -25,6 +25,7 @@ const answerReplay = async (id: string) => {
 
 mockIPC(
   (command, args) => {
+    if (command === "plugin:app|version") return "0.1.0-test";
     if (command !== "send") throw new Error(`the fake Tauri has no command ${command}`);
     const { line } = args as { line: string };
     const sent = JSON.parse(line);

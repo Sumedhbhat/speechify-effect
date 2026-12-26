@@ -7,6 +7,11 @@ mod window;
 use tauri::{AppHandle, RunEvent};
 
 fn main() {
+    let context = tauri::generate_context!();
+    if std::env::args_os().any(|argument| argument == "--version") {
+        println!("speechify {}", context.package_info().version);
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
         .invoke_handler(tauri::generate_handler![sidecar::send])
@@ -18,7 +23,7 @@ fn main() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Speechify could not start its window")
         .run(|app, event| on_run_event(app, &event));
 }

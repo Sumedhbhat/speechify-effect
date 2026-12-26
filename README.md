@@ -4,6 +4,12 @@ Hold Right Shift and speak. A local streaming speech model transcribes while you
 
 [docs/design.md](docs/design.md) explains how it is built.
 
+## Install
+
+Download the installer for your system from the [latest release](https://github.com/Sumedhbhat/speechify/releases/latest), or the newest nightly from the [releases page](https://github.com/Sumedhbhat/speechify/releases). [docs/releases.md](docs/releases.md) explains the channels.
+
+On Linux, install the `.deb` with `sudo apt install ./Speechify-<version>-linux-amd64.deb`, so `apt` also installs the libraries it needs.
+
 ## Run it from source
 
 [CONTRIBUTING.md](CONTRIBUTING.md) is the setup guide: what to install on Linux, macOS and Windows, how to run Speechify, and how to check a change.

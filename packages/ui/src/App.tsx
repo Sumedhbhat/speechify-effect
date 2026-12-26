@@ -1,4 +1,5 @@
 import type { Event } from "@speechify/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useReducer, useState } from "react";
 import { connect } from "./sidecar.ts";
 import { initial, next, type Status, stopped } from "./status.ts";
@@ -31,6 +32,11 @@ const Download = ({ progress }: { readonly progress: number | undefined }) =>
 export const App = () => {
   const [status, dispatch] = useReducer(reduce, initial);
   const [connected, setConnected] = useState(false);
+  const [version, setVersion] = useState<string>();
+
+  useEffect(() => {
+    void getVersion().then(setVersion, () => undefined);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +74,7 @@ export const App = () => {
           {status.error}
         </p>
       )}
+      {version && <footer className="version">Speechify {version}</footer>}
     </main>
   );
 };

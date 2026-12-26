@@ -1,10 +1,15 @@
 {
   "name": "@speechify/desktop",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build --ci",
+    "build": "tauri build --ci --config tauri.bundle.json",
+    "typecheck": "tsc --noEmit -p .",
     "lint": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   },
   "nx": {
     "implicitDependencies": [
