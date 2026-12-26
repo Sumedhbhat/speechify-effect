@@ -115,6 +115,6 @@ jobs:
       - name: Test
         if: runner.os == 'Linux'
         run: bunx nx run-many -t test --output-style=stream
-      - name: Test dictation
+      - name: Test dictation and the shell
         if: runner.os != 'Linux'
-        run: bunx nx run @speechify/e2e:test
+        run: bunx nx run-many -t test -p @speechify/e2e @speechify/desktop --output-style=stream

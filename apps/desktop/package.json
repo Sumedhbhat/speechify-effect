@@ -6,7 +6,8 @@
     "dev": "tauri dev",
     "build": "tauri build --ci --config tauri.bundle.json",
     "typecheck": "tsc --noEmit -p .",
-    "lint": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings"
+    "lint": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
+    "test": "cargo test --locked"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

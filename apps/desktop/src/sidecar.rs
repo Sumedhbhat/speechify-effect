@@ -1,19 +1,9 @@
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use crate::process::{Process, start};
+use std::process::Command;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const LINE: &str = "sidecar://line";
 pub const EXIT: &str = "sidecar://exit";
-
-const GRACE: Duration = Duration::from_secs(3);
-const POLL: Duration = Duration::from_millis(50);
-
-pub struct Sidecar {
-    stdin: Mutex<Option<ChildStdin>>,
-    child: Arc<Mutex<Child>>,
-}
 
 const LOG: &str = "speechify.log";
 const OLD_LOG: &str = "speechify.old.log";
@@ -66,65 +56,29 @@ fn keep_log(stderr: std::process::ChildStderr, dir: &std::path::Path) {
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
     let data = app.path().app_data_dir()?;
     let models = data.join("models");
-    let mut child = command(app)?
-        .env("SPEECHIFY_MODELS", models)
-        .env("SPEECHIFY_DATA", &data)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let missing = |pipe| std::io::Error::other(format!("the sidecar has no {pipe}"));
-    let stdout = child.stdout.take().ok_or_else(|| missing("stdout"))?;
-    let stdin = child.stdin.take().ok_or_else(|| missing("stdin"))?;
-    let stderr = child.stderr.take().ok_or_else(|| missing("stderr"))?;
+    let (process, output, stderr) = start(
+        command(app)?
+            .env("SPEECHIFY_MODELS", models)
+            .env("SPEECHIFY_DATA", &data),
+    )?;
+    app.manage(process);
     std::thread::spawn(move || keep_log(stderr, &data));
-    let child = Arc::new(Mutex::new(child));
-    app.manage(Sidecar {
-        stdin: Mutex::new(Some(stdin)),
-        child: child.clone(),
-    });
     let app = app.clone();
-    std::thread::spawn(move || forward_lines(&app, stdout, &child));
+    std::thread::spawn(move || {
+        let status = output.forward(|line| {
+            if let Err(error) = app.emit(LINE, line) {
+                eprintln!("speechify: the window missed a line: {error}");
+            }
+        });
+        let _ = app.emit(EXIT, status.and_then(|status| status.code()));
+    });
     Ok(())
 }
 
-fn forward_lines(app: &AppHandle, stdout: ChildStdout, child: &Mutex<Child>) {
-    let mut reader = BufReader::new(stdout);
-    let mut line = Vec::new();
-    while reader.read_until(b'\n', &mut line).is_ok_and(|read| read > 0) {
-        let text = String::from_utf8_lossy(&line).trim_end().to_string();
-        if let Err(error) = app.emit(LINE, text) {
-            eprintln!("speechify: the window missed a line: {error}");
-        }
-        line.clear();
-    }
-    let _ = app.emit(EXIT, exit_code(child));
-}
-
-fn exit_code(child: &Mutex<Child>) -> Option<i32> {
-    loop {
-        match child.lock().unwrap_or_else(PoisonError::into_inner).try_wait() {
-            Ok(Some(status)) => return status.code(),
-            Ok(None) => {}
-            Err(_) => return None,
-        }
-        std::thread::sleep(POLL);
-    }
-}
-
 pub fn stop(app: &AppHandle) {
-    let Some(sidecar) = app.try_state::<Sidecar>() else { return };
-    sidecar.stdin.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let deadline = Instant::now() + GRACE;
-    let mut child = sidecar.child.lock().unwrap_or_else(PoisonError::into_inner);
-    while Instant::now() < deadline {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            return;
-        }
-        std::thread::sleep(POLL);
+    if let Some(process) = app.try_state::<Process>() {
+        process.stop();
     }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 #[cfg(debug_assertions)]
@@ -164,8 +118,6 @@ fn without_console(_: &mut Command) {}
 
 #[tauri::command]
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]
-pub fn send(sidecar: State<'_, Sidecar>, line: String) -> Result<(), String> {
-    let mut stdin = sidecar.stdin.lock().unwrap_or_else(PoisonError::into_inner);
-    let stdin = stdin.as_mut().ok_or("the dictation program has stopped")?;
-    writeln!(stdin, "{line}").map_err(|error| error.to_string())
+pub fn send(process: State<'_, Process>, line: String) -> Result<(), String> {
+    process.send(&line)
 }

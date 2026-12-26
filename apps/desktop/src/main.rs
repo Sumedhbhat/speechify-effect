@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bar;
+mod process;
 mod sidecar;
 mod tray;
 mod window;

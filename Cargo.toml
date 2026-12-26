@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 gtk = "=0.19.0"
+shared_child = "=1.1.2"
 tauri = "=2.13.0"
 tauri-build = "=2.8.0"
 tauri-plugin-single-instance = "=2.5.5"
