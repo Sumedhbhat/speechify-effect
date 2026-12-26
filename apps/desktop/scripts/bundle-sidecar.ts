@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const desktop = fileURLToPath(new URL("..", import.meta.url));
@@ -9,9 +9,12 @@ const root = join(desktop, "..", "..");
 const out = join(desktop, "sidecar");
 const binaries = join(desktop, "binaries");
 const nativePackages = {
+  decibri: join(root, "packages", "os"),
   "transcribe-cpp": join(root, "packages", "transcribe-cpp"),
   "uiohook-napi": join(root, "packages", "os"),
 };
+
+const speechDetectionFiles = /onnx/i;
 
 interface Manifest {
   readonly dependencies?: Record<string, string>;
@@ -39,7 +42,11 @@ const copyWithDependencies = (
     return;
   }
   copied.add(name);
-  cpSync(dir, join(out, "node_modules", name), { recursive: true, dereference: true });
+  cpSync(dir, join(out, "node_modules", name), {
+    recursive: true,
+    dereference: true,
+    filter: (source) => !speechDetectionFiles.test(basename(source)),
+  });
   const manifest: Manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   for (const dependency of Object.keys(manifest.dependencies ?? {}))
     copyWithDependencies(dependency, dir, copied, true);
@@ -81,6 +88,7 @@ await build({
 const copied = new Set<string>();
 for (const [name, owner] of Object.entries(nativePackages))
   copyWithDependencies(name, owner, copied, true);
+requireOneOf(copied, "@decibri/decibri-");
 requireOneOf(copied, "@transcribe-cpp/");
 requireOneOf(copied, "@koromix/koffi-");
 

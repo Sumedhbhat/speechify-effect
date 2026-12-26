@@ -1,101 +1,81 @@
-import { Microphone, PlatformError, sampleRate } from "@speechify/core";
+import { describe, Microphone, PlatformError, sampleRate } from "@speechify/core";
+import { DecibriError, Microphone as Capture } from "decibri";
 import { Cause, Effect, Layer, Queue, Stream } from "effect";
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 
-const bytesPerSample = 4;
-const chunkBytes = (sampleRate / 1000) * 160 * bytesPerSample;
-const gracefulStop = "1 second";
+const chunkSamples = sampleRate / 10;
+const lastWords = "40 millis";
+const enoughToJudge = sampleRate / 2;
 
-const macFfmpegLocations = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"];
-
-const macFfmpeg = () => macFfmpegLocations.find((path) => existsSync(path)) ?? "ffmpeg";
-
-const recorders: Partial<Record<NodeJS.Platform, readonly [string, ReadonlyArray<string>]>> = {
-  linux: ["arecord", ["-q", "-t", "raw", "-f", "FLOAT_LE", "-r", `${sampleRate}`, "-c", "1"]],
-  darwin: [
-    macFfmpeg(),
-    [
-      "-loglevel",
-      "error",
-      "-f",
-      "avfoundation",
-      "-i",
-      ":0",
-      "-ac",
-      "1",
-      "-ar",
-      `${sampleRate}`,
-      "-f",
-      "f32le",
-      "-",
-    ],
-  ],
+const permissionPages: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: "System Settings > Privacy & Security > Microphone",
+  win32: "Settings > Privacy & security > Microphone, including access for desktop apps",
 };
 
-const toSamples = (bytes: Buffer) => {
-  const copy = new Uint8Array(bytes.length - (bytes.length % bytesPerSample));
-  copy.set(bytes.subarray(0, copy.length));
-  return new Float32Array(copy.buffer);
+const permissionPage = permissionPages[process.platform] ?? "the system's sound settings";
+const accessDenied = /0x80070005|access is denied/i;
+
+const silent = `The microphone recorded only silence. Check that it is not muted and that Speechify is allowed in ${permissionPage}.`;
+
+const explain = (cause: unknown) => {
+  const reason = describe(cause);
+  const code = cause instanceof DecibriError ? cause.code : undefined;
+  if (code === "PERMISSION_DENIED" || accessDenied.test(reason))
+    return `Speechify may not use the microphone. Allow it in ${permissionPage}.`;
+  if (code === "NO_MICROPHONE_FOUND")
+    return "No microphone was found. Connect one and check the system's sound settings.";
+  if (code === "DEVICE_ENUMERATION_FAILED")
+    return `No microphone could be reached. Check that one is connected and that sound works on this computer. (${reason})`;
+  if (code === "DEVICE_FAILED") return `The microphone stopped working: ${reason}`;
+  return `The microphone could not be opened: ${reason}`;
 };
+
+const toError = (cause: unknown) => new PlatformError({ message: explain(cause) });
 
 type AudioQueue = Queue.Queue<Float32Array, PlatformError | Cause.Done>;
 
-const pipeInto = (
-  recorder: ChildProcess,
-  queue: AudioQueue,
-  name: string,
-  stopping: () => boolean,
-) => {
-  let pending = Buffer.alloc(0);
-  recorder.stdout?.on("data", (data: Buffer) => {
-    pending = Buffer.concat([pending, data]);
-    if (pending.length < chunkBytes) return;
-    Queue.offerUnsafe(queue, toSamples(pending));
-    pending = pending.subarray(pending.length - (pending.length % bytesPerSample));
+const pipeInto = (capture: Capture, queue: AudioQueue) => {
+  let received = 0;
+  let sound = false;
+  const fail = (error: PlatformError) => Queue.failCauseUnsafe(queue, Cause.fail(error));
+  capture.on("data", (bytes: Buffer) => {
+    const samples = new Float32Array(new Uint8Array(bytes).buffer);
+    received += samples.length;
+    sound ||= samples.some((sample) => sample !== 0);
+    Queue.offerUnsafe(queue, samples);
   });
-  const failWith = (message: string) =>
-    Queue.failCauseUnsafe(queue, Cause.fail(new PlatformError({ message })));
-  recorder.on("error", (cause) => failWith(`${name} could not start: ${cause.message}`));
-  recorder.on("close", (code, signal) => {
-    if (!stopping() && code !== 0)
-      return failWith(`${name} stopped unexpectedly (${signal ?? `exit ${code}`})`);
-    if (pending.length >= bytesPerSample) Queue.offerUnsafe(queue, toSamples(pending));
+  capture.on("error", (cause) => fail(toError(cause)));
+  capture.on("end", () => {
+    if (!sound && received >= enoughToJudge) return fail(new PlatformError({ message: silent }));
     Queue.endUnsafe(queue);
   });
 };
 
-const exited = (recorder: ChildProcess) =>
-  Effect.callback<void>((resume) => {
-    if (recorder.exitCode !== null || recorder.signalCode !== null) return resume(Effect.void);
-    recorder.once("close", () => resume(Effect.void));
+const startCapture = (queue: AudioQueue) =>
+  Effect.try({
+    try: () => {
+      const capture = new Capture({
+        sampleRate,
+        channels: 1,
+        dtype: "float32",
+        framesPerBuffer: chunkSamples,
+      });
+      pipeInto(capture, queue);
+      capture.read(0);
+      if (capture.errored) throw capture.errored;
+      return capture;
+    },
+    catch: toError,
   });
-
-const stopGracefully = (recorder: ChildProcess) =>
-  Effect.sync(() => recorder.kill("SIGINT")).pipe(
-    Effect.andThen(exited(recorder)),
-    Effect.timeoutOrElse({
-      duration: gracefulStop,
-      orElse: () => Effect.sync(() => recorder.kill("SIGKILL")),
-    }),
-  );
 
 export const MicrophoneLive = Layer.succeed(Microphone, {
   open: Effect.gen(function* () {
-    const recorder = recorders[process.platform];
-    if (!recorder)
-      return yield* new PlatformError({ message: `no recorder for ${process.platform}` });
-    const [name, args] = recorder;
     const queue: AudioQueue = yield* Queue.unbounded<Float32Array, PlatformError | Cause.Done>();
-    let stopping = false;
-    const child = yield* Effect.acquireRelease(
-      Effect.sync(() => spawn(name, args, { stdio: ["ignore", "pipe", "inherit"] })),
-      (spawned) => Effect.sync(() => spawned.kill("SIGKILL")),
+    const capture = yield* Effect.acquireRelease(startCapture(queue), (started) =>
+      Effect.sync(() => started.stop()),
     );
-    pipeInto(child, queue, name, () => stopping);
     return {
       audio: Stream.fromQueue(queue),
-      stop: Effect.sync(() => (stopping = true)).pipe(Effect.andThen(stopGracefully(child))),
+      stop: Effect.sleep(lastWords).pipe(Effect.andThen(Effect.sync(() => capture.stop()))),
     };
   }),
 });

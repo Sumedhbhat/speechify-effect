@@ -10,6 +10,7 @@
     "@speechify/core": "*",
     "@speechify/os": "*",
     "@speechify/transcribe-cpp": "*",
+    "decibri": "5.8.0",
     "effect": "4.1.7"
   },
   "nx": {

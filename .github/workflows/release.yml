@@ -119,7 +119,14 @@ jobs:
           REQUIRE_SIGNING: ${{ needs.version.outputs.channel != 'none' && '1' || '' }}
         run: |
           bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/Speechify.app "$VERSION" artifacts
-          codesign -d --entitlements :- target/release/bundle/macos/Speechify.app/Contents/MacOS/speechify-node 2>/dev/null | grep -q allow-jit
+          entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/Speechify.app/Contents/MacOS/speechify-node 2>/dev/null)"
+          grep -q allow-jit <<<"$entitlements"
+          grep -q device.audio-input <<<"$entitlements"
+      - name: Load the native modules with the signed Node
+        if: runner.os == 'macOS'
+        run: |
+          cd target/release/bundle/macos/Speechify.app/Contents/Resources/sidecar
+          ../../MacOS/speechify-node -e 'require("decibri"); require("uiohook-napi")'
       - name: Collect the Windows installer
         if: runner.os == 'Windows'
         run: |

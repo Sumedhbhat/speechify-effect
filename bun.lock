@@ -41,6 +41,7 @@
       "name": "@speechify/os",
       "dependencies": {
         "@speechify/core": "*",
+        "decibri": "5.8.0",
         "effect": "4.1.7",
         "uiohook-napi": "1.5.5",
       },
@@ -74,6 +75,7 @@
         "@speechify/core": "*",
         "@speechify/os": "*",
         "@speechify/transcribe-cpp": "*",
+        "decibri": "5.8.0",
         "effect": "4.1.7",
       },
     },
@@ -95,6 +97,16 @@
     "@clack/core": ["@clack/core@1.4.3", "", { "dependencies": { "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-/kr3UWNtdJfxZtPgDqUOmG2pvwlmcLGheex5yiZKdwbzZJxhV+HMNR9QNmyY5cGwTNV6LrR7Jtp+KjhUAP1qBQ=="],
 
     "@clack/prompts": ["@clack/prompts@1.7.0", "", { "dependencies": { "@clack/core": "1.4.3", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^1.0.5" } }, "sha512-y7/yvZ2TPAnR9+jnc00klvNNLkJiXFFrQA/hlLCcxA9a2A4zQIOimyFQ9XfwYKiGD1fb5GY8vbKIIgO8d5Tb2A=="],
+
+    "@decibri/decibri-darwin-arm64": ["@decibri/decibri-darwin-arm64@5.8.0", "", { "os": "darwin", "cpu": "arm64" }, "sha512-dv86BvRoP+IlS/ucJ73vGP/mzGgRcLvyoS0MxoCAkSnrlWKFhKzW6fbm7rqberIkODsiJPHjUfXuSIAd06KC+g=="],
+
+    "@decibri/decibri-linux-arm64-gnu": ["@decibri/decibri-linux-arm64-gnu@5.8.0", "", { "os": "linux", "cpu": "arm64" }, "sha512-wlzVMVh5aWzVyZgaSNJ0ZfpUfyGsb+plNGdlEcg5bLZ5KFhnT5D/y9YBA+Q+NKLdyzO/mgrsuZpf9VS6ZDJHbw=="],
+
+    "@decibri/decibri-linux-x64-gnu": ["@decibri/decibri-linux-x64-gnu@5.8.0", "", { "os": "linux", "cpu": "x64" }, "sha512-+43s3AzpktZiDy2ws47v59TzUivhFo8TQYUKU/EcDdRRebYCnlEHGSeoSDkjI30lW4m85nURETfxEWsGbKtcGg=="],
+
+    "@decibri/decibri-win32-arm64-msvc": ["@decibri/decibri-win32-arm64-msvc@5.8.0", "", { "os": "win32", "cpu": "arm64" }, "sha512-FS1yvuj0UpG9WDTG3JIcDR1UyGDBNKw+Ht7LVhqJDs4uoJmSnrMTTuHzqyY5QuznVE6jyFkTCIl+/XKku48GoA=="],
+
+    "@decibri/decibri-win32-x64-msvc": ["@decibri/decibri-win32-x64-msvc@5.8.0", "", { "os": "win32", "cpu": "x64" }, "sha512-pAmKh6fp3VLaOVD6bChCZFLqThM+pzohb/2BYDN99+3thrb9/cZYgfTocXZ/WjRuHHvR6ErjgQ1wed63unQKYQ=="],
 
     "@effect/language-service": ["@effect/language-service@0.87.5", "", { "bin": { "effect-language-service": "cli.js" } }, "sha512-np/zJgk71/PyHxtoqyUKLYcpQhoRBI+L6+1Z0ILk35JSQ/lvXzwlwOwddYZLDkeC4bdF2ukKekqKlla/F88R5w=="],
 
@@ -435,6 +447,8 @@
     "color-name": ["color-name@1.1.4", "", {}, "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA=="],
 
     "csstype": ["csstype@3.2.4", "", {}, "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ=="],
+
+    "decibri": ["decibri@5.8.0", "", { "optionalDependencies": { "@decibri/decibri-darwin-arm64": "5.8.0", "@decibri/decibri-linux-arm64-gnu": "5.8.0", "@decibri/decibri-linux-x64-gnu": "5.8.0", "@decibri/decibri-win32-arm64-msvc": "5.8.0", "@decibri/decibri-win32-x64-msvc": "5.8.0" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ] }, "sha512-mAIFQ0jMmGj4UqF56UDHtX53PvUMpEE4odTUfhvR8ejG2VvohiSPc4hSk83IUNRxj1unrEuSeF0G6RPtaegR6Q=="],
 
     "defaults": ["defaults@1.0.4", "", { "dependencies": { "clone": "^1.0.2" } }, "sha512-eFuaLoy/Rxalv2kr+lqMlUnrDWV+3j4pljOIJgLIhI058IQfWJ7vXhyEIHu+HtC738klGALYxOKDO0bQP3tg8A=="],
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-app="$1"
+app="$(cd "$1" && pwd)"
 version="$2"
 out="$3"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 entitlements="$here/../Entitlements.plist"
+node="$app/Contents/MacOS/speechify-node"
 name="Speechify-$version-mac-arm64"
 mkdir -p "$out"
 
@@ -28,16 +29,26 @@ import_identity() {
   fi
 }
 
+sign() {
+  local target="$1" plist="$2"
+  codesign --force --options runtime --sign "$identity" ${keychain:+--keychain "$keychain"} --entitlements "$plist" "$target"
+}
+
 if [ -n "${MACOS_CERTIFICATE_P12:-}" ]; then
   import_identity
-  codesign --force --options runtime --sign "$identity" --keychain "$keychain" --entitlements "$entitlements" "$app"
 elif [ "${REQUIRE_SIGNING:-}" = 1 ]; then
   echo "MACOS_CERTIFICATE_P12 is not set. An ad hoc signature would make every user grant Accessibility again after each update." >&2
   exit 1
 else
   echo "::warning::No signing certificate: signing ad hoc."
-  codesign --force --options runtime --sign - --entitlements "$entitlements" "$app"
+  identity="-"
 fi
+node_entitlements="$(mktemp)"
+codesign -d --entitlements - --xml "$node" > "$node_entitlements"
+plutil -replace 'com\.apple\.security\.device\.audio-input' -bool true "$node_entitlements"
+sign "$node" "$node_entitlements"
+rm "$node_entitlements"
+sign "$app" "$entitlements"
 codesign --verify --deep --strict --verbose=2 "$app"
 
 stage="$(mktemp -d)"

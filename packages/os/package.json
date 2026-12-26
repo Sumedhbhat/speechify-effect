@@ -6,13 +6,15 @@
     ".": "./src/index.ts",
     "./models": "./src/models.ts",
     "./library": "./src/library.ts",
-    "./chat": "./src/chat.ts"
+    "./chat": "./src/chat.ts",
+    "./microphone": "./src/microphone.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
     "@speechify/core": "*",
+    "decibri": "5.8.0",
     "effect": "4.1.7",
     "uiohook-napi": "1.5.5"
   }

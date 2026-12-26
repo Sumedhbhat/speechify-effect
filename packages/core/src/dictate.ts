@@ -54,11 +54,11 @@ export const dictate = (press: Press) =>
     const listening = yield* Effect.forkScoped(listen(recording, press.dictation));
     const ending = yield* Deferred.await(press.released);
     yield* Effect.gen(function* () {
-      yield* recording.stop;
       if (ending === "cancel") {
         yield* Fiber.interrupt(listening);
         return yield* feedback.report({ _tag: "Cancelled", dictation: press.dictation });
       }
+      yield* recording.stop;
       const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
       yield* deliver(heard, press);
     }).pipe(Effect.withSpan(spans.released));

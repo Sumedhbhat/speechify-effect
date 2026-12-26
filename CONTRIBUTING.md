@@ -16,11 +16,11 @@ Install these before the first build. Without the `-dev` packages the build stop
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential curl git pkg-config unzip alsa-utils xclip libxtst6 \
+sudo apt-get install -y build-essential curl git pkg-config unzip libasound2t64 xclip libxtst6 \
   libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
 ```
 
-`alsa-utils` records the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys. The rest builds the window.
+`libasound2t64` lets the app record the microphone, `xclip` reaches the clipboard and `libxtst6` is for the keys. The rest builds the window.
 
 On Wayland, install `wl-clipboard` instead of `xclip`. There, the key is only seen while an XWayland window has focus.
 
@@ -31,23 +31,22 @@ curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-### macOS
+### macOS (Apple silicon)
 
 ```sh
 xcode-select --install
-brew install ffmpeg
 ```
 
-FFmpeg records the microphone. Then install Bun, Rust and Node as above. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
+Then install Bun, Rust and Node as above. Node must be the arm64 build, because the microphone package has no Intel one. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
 
 ### Windows
-
-There is no microphone recorder for Windows yet, so you can work on the code and run the dictation tests there, but not dictate.
 
 - [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with **Desktop development with C++**
 - [rustup](https://rustup.rs)
 - [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has
 - [Bun 1.4.5](https://bun.sh) and [Node 24](https://nodejs.org)
+
+To dictate, Settings → Privacy & security → Microphone must allow desktop apps.
 
 ## 2. Get the code and check your setup
 
@@ -85,6 +84,8 @@ bun run test
 
 The dictation test holds a replayed key through eight recorded clips, feeds them to the real model, and checks the live text and the pasted text against the human transcripts. It downloads the model once and needs no microphone. Playwright tests the window.
 
+The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
+
 ## 5. Build an installer
 
 ```sh
@@ -110,8 +111,8 @@ ollama pull gemma3:4b
 | `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                          |
 | rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server. |
 | rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                          |
-| `arecord`, `xclip` or `wl-copy` is not found                                                     | Install the Linux packages in step 1.                                                                                                          |
-| `ffmpeg` is not found                                                                            | Run `brew install ffmpeg`.                                                                                                                     |
+| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                          |
+| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                        |
 
 ## Keep this guide true
 

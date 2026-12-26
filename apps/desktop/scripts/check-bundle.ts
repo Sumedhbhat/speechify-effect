@@ -12,6 +12,9 @@ const loadNativeModules = `
   const transcribe = await import("transcribe-cpp")
   await transcribe.initialize()
   await import("uiohook-napi")
+  const { inputDevices, version } = await import("decibri")
+  version()
+  try { inputDevices() } catch (error) { if (error.code !== "DEVICE_ENUMERATION_FAILED") throw error }
   console.log("native modules load")
 `;
 

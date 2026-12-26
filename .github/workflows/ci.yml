@@ -19,6 +19,8 @@ jobs:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      SPEECHIFY_TEST_CABLE: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -69,9 +71,50 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: tests/ui
         run: bunx playwright install --with-deps chromium
+      - name: Test without a microphone
+        if: runner.os != 'macOS'
+        run: node --test tests/e2e/src/microphone.test.ts
+        env:
+          SPEECHIFY_TEST_CABLE: ""
+          SPEECHIFY_TEST_NO_MICROPHONE: "1"
+      - name: Loop the speaker back to a virtual microphone (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y pulseaudio libasound2-plugins
+          printf 'pcm.!default pulse\nctl.!default pulse\n' > ~/.asoundrc
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=cable
+          pactl set-default-sink cable
+          pactl set-default-source cable.monitor
+      - name: Loop the speaker back to a virtual microphone (Windows)
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # 2026-11-30
+      - name: Loop the speaker back to a virtual microphone (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install blackhole-2ch switchaudio-osx
+          sudo killall coreaudiod
+          for attempt in {1..20}; do
+            if SwitchAudioSource -a | grep -q "BlackHole 2ch"; then break; fi
+            sleep 1
+          done
+          SwitchAudioSource -a
+          SwitchAudioSource -t output -s "BlackHole 2ch"
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+      - name: Let desktop apps use the microphone
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($hive in 'HKLM:', 'HKCU:') {
+            foreach ($leaf in 'microphone', 'microphone\NonPackaged') {
+              $key = "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$leaf"
+              New-Item $key -Force | Out-Null
+              Set-ItemProperty $key Value Allow
+            }
+          }
       - name: Test
         if: runner.os == 'Linux'
-        run: bunx nx run-many -t test
+        run: bunx nx run-many -t test --output-style=stream
       - name: Test dictation
         if: runner.os != 'Linux'
         run: bunx nx run @speechify/e2e:test

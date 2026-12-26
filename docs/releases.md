@@ -27,19 +27,21 @@ The window and the Tauri shell, plus everything the Node sidecar needs, so nothi
 
 - **Node itself**, copied from the build machine's Node 24 as Tauri's `externalBin` (`binaries/speechify-node-<target triple>`, named so it never clashes with a system `node`).
 - **The sidecar** bundled by esbuild into one `sidecar/main.mjs`, with Effect and the rest of the TypeScript inside it.
-- **The native packages** next to it in `sidecar/node_modules`: transcribe-cpp with the prebuilt library for that platform, koffi, and uiohook-napi.
+- **The native packages** next to it in `sidecar/node_modules`: decibri and transcribe-cpp with the prebuilt library for that platform, koffi, and uiohook-napi. decibri's package also carries ONNX Runtime and speech-detection models for features Speechify doesn't use; they are left out, which leaves about 2 MB of it.
 
-`apps/desktop/scripts/bundle-sidecar.ts` prepares all three and fails if a required package or this platform's transcribe-cpp or koffi build is missing. After every installer build, CI runs `apps/desktop/scripts/check-bundle.ts`, which loads the native modules with the shipped Node and only the shipped packages, and on Linux also starts the bundled sidecar and checks that it answers a replay.
+`apps/desktop/scripts/bundle-sidecar.ts` prepares all three and fails if a required package or this platform's decibri, transcribe-cpp or koffi build is missing. After every installer build, CI runs `apps/desktop/scripts/check-bundle.ts`, which loads the native modules with the shipped Node and only the shipped packages, and on Linux also starts the bundled sidecar and checks that it answers a replay.
 
 What the installed app needs from the system:
 
-- **Linux**: the `.deb` depends on ALSA's `arecord` (`alsa-utils`), the X11 test extension and `xclip` or `wl-clipboard`.
-- **macOS**: 13.5 or newer on Apple silicon, because that is what Node 24 needs, and `ffmpeg` for the microphone (`brew install ffmpeg`; the app looks in Homebrew's folders because apps opened from Finder don't get the shell's `PATH`).
-- **Windows**: the installer works, but there is no microphone recorder for Windows yet, so dictation doesn't work there. It only runs for installers: `tauri.bundle.json` adds it to the build and lists the Node binary and the sidecar folder, so development builds and clippy never need them. A release build of the shell starts that Node with that script; a debug build starts the system's `node` with the sidecar's source.
+- **Linux**: the `.deb` depends on ALSA's library, the X11 test extension and `xclip` or `wl-clipboard`.
+- **macOS**: 13.5 or newer on Apple silicon, because that is what Node 24 needs.
+- **Windows**: nothing more. Settings → Privacy & security → Microphone must allow desktop apps.
+
+The bundling script only runs for installers: `tauri.bundle.json` adds it to the build and lists the Node binary and the sidecar folder, so development builds and clippy never need them. A release build of the shell starts that Node with that script; a debug build starts the system's `node` with the sidecar's source.
 
 ## Signing
 
-- **macOS**: `apps/desktop/scripts/package-macos.sh` signs the app with the certificate in the `MACOS_CERTIFICATE_P12` secret, then builds the disk image. A stable identity matters because macOS ties Accessibility and microphone permission to it: an ad hoc signature would make every user grant them again after each update. Releases refuse to build without the certificate; pull requests sign ad hoc. The shipped `speechify-node` keeps the signature it came with from the Node project, because that signature carries the entitlements V8 needs under the hardened runtime (JIT, unsigned executable memory, loading the unsigned native modules); re-signing it with the app's microphone-only entitlements would stop it from running. CI checks that those entitlements are still there. The app is signed with the hardened runtime, which notarization will need. The certificate is self-signed and the app is not notarized, so on first launch macOS blocks it: open System Settings → Privacy & Security and choose Open Anyway.
+- **macOS**: `apps/desktop/scripts/package-macos.sh` signs the app with the certificate in the `MACOS_CERTIFICATE_P12` secret, then builds the disk image. A stable identity matters because macOS ties Accessibility and microphone permission to it: an ad hoc signature would make every user grant them again after each update. Releases refuse to build without the certificate; pull requests sign ad hoc. `speechify-node` is signed with the same certificate. It keeps the entitlements the Node project signed it with, which V8 needs under the hardened runtime (JIT, unsigned executable memory, loading the unsigned native modules), and gains the microphone one, because it is the process that opens the microphone and Node's own signature doesn't have it. CI checks both kinds of entitlement and then, in a step of its own that can't see the certificate, loads the native modules with the signed Node. The app is signed with the hardened runtime, which notarization will need. The certificate is self-signed and the app is not notarized, so on first launch macOS blocks it: open System Settings → Privacy & Security and choose Open Anyway.
 - **Windows**: not signed yet. SmartScreen warns on first run. `speechify --version` prints only when its output is redirected, because the app is a GUI program without a console.
 - **Linux**: the `.deb` is not signed; its checksum is in `SHA256SUMS`.
 
