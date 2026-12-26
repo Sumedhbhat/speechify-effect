@@ -1,0 +1,78 @@
+import { fakeUpdater } from "@speechify/harness";
+import { expect, test } from "./fixtures.ts";
+
+const release = (version: string, day: number, branch?: string) => ({
+  name: `Speechify Effect ${version}${branch ? " — Preview of " + branch : ""}`,
+  tag_name: "v" + version,
+  draft: false,
+  prerelease: version.includes("-"),
+  published_at: `2026-12-${day}T00:00:00Z`,
+  assets: [{ name: "update.json" }],
+});
+
+const current = release("0.2.0-preview.30", 20, "fix/shortcuts");
+const older = release("0.2.0-preview.9", 10, "audio/stream");
+const nightly = release("0.2.0-nightly.24", 18);
+const stable = release("0.1.1", 15);
+
+test("only a chosen preview installs, including an older one on another page", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater([
+    [current, { ...older, draft: true }, { ...older, assets: [] }, ...Array(97).fill(nightly)],
+    [stable, older],
+  ]);
+  const app = await launch({ holdDownload: true });
+  await openWindow(app, { updater: feed.service, installed: "0.2.0-preview.30" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Update channel")).toHaveValue("Preview");
+  await expect(page.getByText("Installed 0.2.0-preview.30 (Preview)")).toBeVisible();
+  expect(feed.pages).toEqual([]);
+  await page.getByRole("button", { name: "Browse previews" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: /fix\/shortcuts/ })).toBeDisabled();
+  await page.getByRole("button", { name: "Load older previews" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await page.getByRole("radio", { name: /audio\/stream.*0\.2\.0-preview\.9.*2026-12-10/ }).check();
+  expect(feed.pages).toEqual([1, 2]);
+  expect(feed.installs).toEqual([]);
+  await page.getByRole("button", { name: "Install 0.2.0-preview.9 and restart" }).click();
+  await expect(page.getByRole("status")).toHaveText("Restarting…");
+  expect(feed.installs).toEqual(["0.2.0-preview.9"]);
+});
+
+test("Stable uses latest and switching to Nightly survives a restart without installing", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater(
+    [Array(100).fill(current), [older, release("0.2.0-nightly.7", 11), nightly]],
+    [stable],
+  );
+  const app = await launch({ holdDownload: true });
+  await openWindow(app, { updater: feed.service });
+  await page.getByRole("button", { name: "Settings" }).click();
+  const check = page.getByRole("button", { name: "Check for updates" });
+  await check.click();
+  await page.getByRole("radio", { name: /0\.1\.1/ }).check();
+  await page.getByLabel("Update channel").selectOption("Nightly");
+  await expect(page.getByLabel("Update channel")).toHaveValue("Nightly");
+  await expect(page.getByRole("button", { name: /Install/ })).toHaveCount(0);
+  await app.close();
+  const later = await page.context().newPage();
+  await openWindow(await launch({ data: app.data, holdDownload: true }), {
+    page: later,
+    updater: feed.service,
+  });
+  await later.getByRole("button", { name: "Settings" }).click();
+  await expect(later.getByLabel("Update channel")).toHaveValue("Nightly");
+  expect(feed.pages).toEqual([null]);
+  await later.getByRole("button", { name: "Check for updates" }).click();
+  await expect(later.getByRole("radio")).toHaveCount(1);
+  await expect(later.getByRole("radio", { name: /nightly\.24/ })).toBeVisible();
+  expect(feed.pages).toEqual([null, 1, 2]);
+  expect(feed.installs).toEqual([]);
+});

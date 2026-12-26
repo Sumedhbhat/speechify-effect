@@ -2,6 +2,7 @@ import type { Key, Settings as Choices, SettingsChanges } from "@speechify/core"
 import { type KeyboardEvent, useState } from "react";
 import { keyNames, keys } from "../keys.ts";
 import { changeSettings } from "../library.ts";
+import { Updates } from "./Updates.tsx";
 
 type Switch = "cleanup" | "bar" | "handsFree" | "polish";
 type Field = "polishUrl" | "polishModel";
@@ -66,7 +67,15 @@ const TextSetting = ({ label, value, onSave }: TextSettingProps) => {
   );
 };
 
-export const Settings = ({ choices }: { readonly choices: Choices | undefined }) => {
+export const Settings = ({
+  choices,
+  version,
+  dictating,
+}: {
+  readonly choices: Choices | undefined;
+  readonly version: string | undefined;
+  readonly dictating: boolean;
+}) => {
   const [error, setError] = useState<string>();
 
   const change = (changes: SettingsChanges) =>
@@ -119,6 +128,14 @@ export const Settings = ({ choices }: { readonly choices: Choices | undefined })
         </>
       )}
       <p className="last">Changes apply from the next dictation.</p>
+      {version && choices && (
+        <Updates
+          version={version}
+          preference={choices.channel}
+          change={change}
+          dictating={dictating}
+        />
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

@@ -74,5 +74,11 @@
         ]
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5QUJGQjA2N0M1MDFCOUIKUldTYkcxQjhCdnVycWM3V0wyRm9ldnhsdXo1ajBPakhyQUxLZ2ZWY2lCSEsyT3hTci9RcGd1S08K",
+      "requireSignedVersion": true
+    }
   }
 }

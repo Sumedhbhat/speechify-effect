@@ -237,3 +237,60 @@ nav button[aria-current="page"] {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+.updates {
+  display: grid;
+  gap: 0.85rem;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.updates h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+}
+
+.updates small {
+  color: var(--muted);
+}
+
+.update-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.updates button {
+  justify-self: start;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.updates .install {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.updates button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.release {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  accent-color: var(--accent);
+}
+
+.release span {
+  display: grid;
+  gap: 0.15rem;
+}

@@ -4,12 +4,13 @@ on:
   push:
     branches: [main, "release/**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: release-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -20,6 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
+      cli: ${{ steps.version.outputs.cli }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,15 +33,18 @@ jobs:
           if ! [[ "$manifest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "package.json version $manifest is not X.Y.Z." >&2; exit 1
           fi
-          case "$GITHUB_REF" in
-            refs/heads/release/*)
+          echo "cli=$(jq -r '.devDependencies["@tauri-apps/cli"]' package.json)" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            workflow_dispatch:refs/heads/*) channel=preview version="$manifest-preview.$GITHUB_RUN_NUMBER" ;;
+            workflow_dispatch:*) echo "Choose a branch to preview." >&2; exit 1 ;;
+            push:refs/heads/release/*)
               line="${GITHUB_REF#refs/heads/release/}"
               if ! [[ "$line" =~ ^[0-9]+\.[0-9]+$ ]]; then
                 echo "Name release branches release/<major>.<minor>, not release/$line." >&2; exit 1
               fi
               case "$manifest" in "$line".*) ;; *) echo "package.json version $manifest does not belong to release/$line." >&2; exit 1 ;; esac
               channel=stable version="$manifest" ;;
-            refs/heads/main) channel=nightly version="$manifest-nightly.$GITHUB_RUN_NUMBER" ;;
+            push:refs/heads/main) channel=nightly version="$manifest-nightly.$GITHUB_RUN_NUMBER" ;;
             *) channel=none version="$manifest-dev.$GITHUB_RUN_NUMBER" ;;
           esac
           echo "Building $version ($channel)"
@@ -48,7 +53,7 @@ jobs:
 
   tests:
     name: Tests
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     permissions:
       contents: read
       pull-requests: write
@@ -117,11 +122,12 @@ jobs:
       - name: Sign and collect the macOS installer
         if: runner.os == 'macOS'
         env:
-          MACOS_CERTIFICATE_P12: ${{ github.event_name == 'push' && secrets.MACOS_CERTIFICATE_P12 || '' }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ github.event_name == 'push' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          MACOS_CERTIFICATE_P12: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_P12 || '' }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
           REQUIRE_SIGNING: ${{ needs.version.outputs.channel != 'none' && '1' || '' }}
         run: |
           bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/"Speechify Effect.app" "$VERSION" artifacts
+          COPYFILE_DISABLE=1 tar -czf "artifacts/Speechify-Effect-$VERSION-mac-arm64.app.tar.gz" -C target/release/bundle/macos "Speechify Effect.app"
           entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/"Speechify Effect.app"/Contents/MacOS/speechify-node 2>/dev/null)"
           grep -q allow-jit <<<"$entitlements"
           grep -q device.audio-input <<<"$entitlements"
@@ -145,7 +151,7 @@ jobs:
   publish:
     name: Publish ${{ needs.version.outputs.channel }} release
     needs: [version, tests, package]
-    if: github.event_name == 'push' && needs.version.outputs.channel != 'none'
+    if: github.event_name != 'pull_request' && needs.version.outputs.channel != 'none'
     concurrency:
       group: publish-${{ needs.version.outputs.version }}
       cancel-in-progress: false
@@ -164,6 +170,37 @@ jobs:
           pattern: installer-*
           merge-multiple: true
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.CHANNEL == 'nightly'
+        continue-on-error: true
+        with:
+          name: performance-baseline
+          path: dist
+      - name: Install the project's Tauri signer
+        env:
+          CLI: ${{ needs.version.outputs.cli }}
+        run: npm install --ignore-scripts --no-audit --no-fund "@tauri-apps/cli@$CLI"
+      - name: Sign updates and write the per-release manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" && test -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" || exit 1
+          cd dist
+          for file in *.deb *.app.tar.gz *.exe; do
+            ../node_modules/.bin/tauri signer sign --app-version "$VERSION" "$file"
+          done
+          python3 - <<'PY'
+          import json, os, pathlib
+          version = os.environ["VERSION"]
+          base = f"https://github.com/{os.environ['GH_REPO']}/releases/download/v{version}"
+          platforms = {}
+          for target, pattern in [("linux-x86_64", "*.deb"), ("darwin-aarch64", "*.app.tar.gz"), ("windows-x86_64", "*.exe")]:
+              file, = pathlib.Path(".").glob(pattern)
+              signature = pathlib.Path(f"{file}.sig").read_text().strip()
+              platforms[target] = {"url": f"{base}/{file}", "signature": signature}
+          pathlib.Path("update.json").write_text(json.dumps({"version": version, "platforms": platforms}, indent=2))
+          PY
       - name: Write VERSION and checksums
         run: |
           cd dist
@@ -174,30 +211,29 @@ jobs:
         run: |
           tag="v$VERSION"
           if found="$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1)"; then
-            if [ "$found" != true ]; then
-              echo "::notice::$tag is already released. Bump the patch version to publish a fix."
-              exit 0
+            if [ "$found" = true ]; then
+              echo "An unfinished draft of $tag already exists. Inspect it before retrying." >&2
+              exit 1
             fi
-            echo "Removing the unfinished draft of $tag"
-            gh release delete "$tag" --yes
-          elif ! grep -q "release not found" <<<"$found"; then
+            echo "::notice::$tag is already released. Bump the patch version to publish a fix."
+            exit 0
+          elif ! grep -qi "release not found" <<<"$found"; then
             echo "$found" >&2
             exit 1
           fi
-          if tagged="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)" && [ "$tagged" != "$GITHUB_SHA" ]; then
-            echo "The tag $tag already points at $tagged, not $GITHUB_SHA." >&2
+          if tagged="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>&1)"; then
+            echo "$tag already exists at $tagged. Refusing to reuse it." >&2
+            exit 1
+          elif ! grep -q 'HTTP 404' <<<"$tagged"; then
+            echo "$tagged" >&2
             exit 1
           fi
-          prerelease=""
-          [ "$CHANNEL" = nightly ] && prerelease="--prerelease"
-          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "Speechify $VERSION" --generate-notes $prerelease
+          title="Speechify Effect $VERSION"
+          flags=()
+          if [ "$CHANNEL" != stable ]; then flags+=(--prerelease); fi
+          if [ "$CHANNEL" = preview ]; then
+            title="$title — Preview of $GITHUB_REF_NAME"
+            flags+=(--notes "Preview of branch $GITHUB_REF_NAME at commit $GITHUB_SHA.")
+          fi
+          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "$title" --generate-notes "${flags[@]}"
           gh release edit "$tag" --draft=false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: env.CHANNEL == 'nightly'
-        continue-on-error: true
-        with:
-          name: performance-baseline
-          path: performance
-      - name: Attach the performance numbers
-        if: env.CHANNEL == 'nightly' && hashFiles('performance/performance.json') != ''
-        run: gh release upload "v$VERSION" performance/performance.json --clobber

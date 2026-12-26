@@ -1,17 +1,39 @@
 # Releases
 
-Speechify ships on two channels, following the same rules as every other project here.
+Speechify Effect ships on three channels.
 
-| Channel | Comes from           | Version                                | GitHub release                                            |
-| ------- | -------------------- | -------------------------------------- | --------------------------------------------------------- |
-| Nightly | every push to `main` | `<package.json version>-nightly.<run>` | a prerelease, `v0.1.0-nightly.57`                         |
-| Stable  | `release/X.Y`        | the `package.json` version, `X.Y.Z`    | `vX.Y.Z`, the first time that version lands on the branch |
+| Channel | Comes from               | Version                             | GitHub release                                            |
+| ------- | ------------------------ | ----------------------------------- | --------------------------------------------------------- |
+| Stable  | `release/X.Y`            | the `package.json` version, `X.Y.Z` | `vX.Y.Z`, the first time that version lands on the branch |
+| Nightly | every push to `main`     | `<manifest>-nightly.<run>`          | a prerelease such as `v0.1.0-nightly.57`                  |
+| Preview | manually selected branch | `<manifest>-preview.<run>`          | a prerelease such as `v0.1.0-preview.58`                  |
 
-The `version` in the root `package.json` is the only place a version is written; Tauri reads it from there. CI adds the nightly suffix and passes the result to Tauri (`--config {"version": …}`), so the window footer, `speechify --version`, the installer names, the `VERSION` file and the release title all agree. Every release carries `SHA256SUMS`.
+The root `package.json` is the source of the app version. CI passes the full version to Tauri, so the window footer, the executable's `--version` output, installer names, `VERSION` file and release title agree. Each release carries `SHA256SUMS`. The numeric GitHub run number keeps versions unique and sortable even when branch names contain slashes or punctuation.
 
-Pull requests build all three installers and keep them as workflow artifacts for a week, but publish nothing. A push runs the CI tests too, and publishes only if they pass. Every push gets its own run, so one nightly never cancels another.
+Pull requests build the installers and keep them as workflow artifacts for a week. They never publish or use the signing secrets. Pushes and manual runs publish only after the builds and tests pass. The workflow attaches all files to a draft before making it public. A rerun skips a published version and stops on an existing tag or unfinished draft. Inspect a draft before recovering it. Never move a tag or replace a released file.
 
-Publishing is safe to rerun. The release is created as a draft with every file attached and only then made public; a draft left behind by an interrupted run is deleted and made again, and a published release is never touched.
+## Publish a preview
+
+1. Push the branch to this repository. Choose trusted code only. The branch's own workflow runs with access to signing secrets and must include preview support.
+2. Open [Actions → Release](https://github.com/Sumedhbhat/speechify-effect/actions/workflows/release.yml). Click **Run workflow**, select the branch under **Use workflow from**, then click **Run workflow** again. Even on `main` or a release branch, a manual run makes a preview.
+3. Find **Preview of <branch>** on the [releases page](https://github.com/Sumedhbhat/speechify-effect/releases). The notes identify the commit. To publish another preview, start a new run.
+
+## Install or change channels
+
+For a first install, download the Linux x64 `.deb`, Apple silicon `.dmg` or Windows x64 `-installer.exe` from the release. The `.app.tar.gz` is for the updater.
+
+Open **Settings → Updates**. The installed version and its channel appear above **Update channel**. It defaults to the installed channel until you choose another. Choosing a channel saves it and does not contact GitHub.
+
+- **Stable** uses GitHub's latest stable release. **Nightly** finds the newest signed nightly and skips previews. Click **Check for updates**.
+- **Preview** lists signed previews by branch, version and publication date. Click **Browse previews**, then **Load older previews** if needed.
+
+Choose a release and click **Install <version> and restart**. This also works for an older version. Finish dictating first. Linux may prompt for administrator access to run `dpkg`. The app never checks or installs in the background. Releases from before signed updates were added require a manual install.
+
+## Updater signatures
+
+The publish job uses the project's Tauri CLI to sign the Linux and Windows installers and an archive of the already code-signed macOS app. Each signature also covers the version. The release's `update.json` holds download URLs and signatures for all three platforms. The Tauri updater checks the exact selected version and verifies the signature with the public key in `apps/desktop/tauri.conf.json`. A checksum alone cannot authorize an update.
+
+Keep the encrypted private key and password in the repository Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Protect a separate backup. Changing keys without first distributing the new public key in an update signed with the old key will strand existing installations.
 
 ## Cutting a stable release
 
@@ -42,18 +64,14 @@ The bundling script only runs for installers: `tauri.bundle.json` adds it to the
 ## Signing
 
 - **macOS**: `apps/desktop/scripts/package-macos.sh` signs the app with the certificate in the `MACOS_CERTIFICATE_P12` secret, then builds the disk image. A stable identity matters because macOS ties Accessibility and microphone permission to it: an ad hoc signature would make every user grant them again after each update. Releases refuse to build without the certificate; pull requests sign ad hoc. `speechify-node` is signed with the same certificate. It keeps the entitlements the Node project signed it with, which V8 needs under the hardened runtime (JIT, unsigned executable memory, loading the unsigned native modules), and gains the microphone one, because it is the process that opens the microphone and Node's own signature doesn't have it. CI checks both kinds of entitlement and then, in a step of its own that can't see the certificate, loads the native modules with the signed Node. The app is signed with the hardened runtime, which notarization will need. The certificate is self-signed and the app is not notarized, so on first launch macOS blocks it: open System Settings → Privacy & Security and choose Open Anyway.
-- **Windows**: not signed yet. SmartScreen warns on first run. `speechify --version` prints only when its output is redirected, because the app is a GUI program without a console.
-- **Linux**: the `.deb` is not signed; its checksum is in `SHA256SUMS`.
+- **Windows**: no Authenticode signature yet. SmartScreen warns on first run. `speechify --version` prints only when its output is redirected, because the app is a GUI program without a console.
+- **Linux**: the updater checks the detached signature on the `.deb`. For a manual download, verify the checksum in `SHA256SUMS`.
 
 ## Why not Alchemy
 
 [Alchemy](https://github.com/alchemy-run/alchemy) was evaluated on 2026-12-15 for releases and signing. Its second version is written in Effect and still in beta. Its GitHub package can manage repository secrets, variables, environments and rulesets, and a `Release` resource that creates the release record, but nothing uploads release assets, and no resource builds, signs, notarizes or produces updater manifests. Those steps are exactly what this workflow does, so Alchemy would add a beta dependency without removing any of them. A declarative `Release` resource would also delete the release when its stack is torn down, which goes against never removing a published release.
 
-Where it could help later is the repository around the release: keeping the signing secrets (for example from 1Password), the `main` ruleset and its required checks, and an update bucket in code. That is worth revisiting when the updater arrives, because the update feed needs a stable place to live, separately for nightly and stable.
-
 ## Later
 
-- The in-app updater. Tauri should then sign the macOS app itself (`APPLE_CERTIFICATE` and an explicit signing identity), so the update archives it makes carry the same signature as the disk image.
-- Windows signing through `bundle.windows.signCommand`, and Developer ID notarization on macOS.
-- On Linux, nightly versions sort after the stable release of the same number in `dpkg`; the `.deb` version will need `~nightly` once people move between channels.
-- Pruning old nightly releases.
+- Windows signing through `bundle.windows.signCommand` and Developer ID notarization on macOS.
+- Debian treats a prerelease as newer than the stable release of the same number. The updater installs the chosen package directly with `dpkg -i`. An apt repository would need Debian's `~` prerelease separator.

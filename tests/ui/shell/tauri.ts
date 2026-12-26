@@ -5,6 +5,8 @@ declare global {
   interface Window {
     speechifyWindow: string;
     speechifyVersion: string;
+    speechifyPage: (page: number | null) => Promise<string>;
+    speechifyInstall: (version: string) => Promise<void>;
     speechifySend: (line: string) => Promise<void>;
     speechifyBarRequests: Array<boolean>;
     speechifyLine: (line: string) => Promise<void>;
@@ -19,6 +21,10 @@ mockWindows(window.speechifyWindow);
 mockIPC(
   (command, args) => {
     if (command === "plugin:app|version") return window.speechifyVersion;
+    if (command === "release_page")
+      return window.speechifyPage((args as { page: number | null }).page);
+    if (command === "install_update")
+      return window.speechifyInstall((args as { version: string }).version);
     if (command === "set_bar")
       return void window.speechifyBarRequests.push((args as { visible: boolean }).visible);
     if (command === "send") return window.speechifySend((args as { line: string }).line);

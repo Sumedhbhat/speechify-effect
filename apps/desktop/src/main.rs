@@ -4,6 +4,7 @@ mod bar;
 mod process;
 mod sidecar;
 mod tray;
+mod updates;
 mod window;
 
 use tauri::{AppHandle, RunEvent};
@@ -16,7 +17,13 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
-        .invoke_handler(tauri::generate_handler![sidecar::send, bar::set_bar])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            sidecar::send,
+            bar::set_bar,
+            updates::release_page,
+            updates::install_update
+        ])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {
             tray::install(app.handle())?;
