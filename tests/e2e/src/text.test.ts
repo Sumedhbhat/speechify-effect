@@ -34,6 +34,8 @@ test("fillers are removed and the sentence still reads", async () => {
   assert.equal(await cleaned("It works. Um, the next thing."), "It works. The next thing.");
 });
 
+test("proof: a change to tests only", () => {});
+
 test("words that only look like fillers stay", async () => {
   assert.equal(await cleaned("Go to the ER."), "Go to the ER.");
   assert.equal(await cleaned("Cut it to 5 mm."), "Cut it to 5 mm.");
