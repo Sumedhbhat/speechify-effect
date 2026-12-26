@@ -1,5 +1,5 @@
-import { Context, type Effect, type Scope, type Stream } from "effect";
-import type { PlatformError } from "./errors.ts";
+import { Context, type Effect, type Option, type Scope, type Stream } from "effect";
+import type { Permission, PlatformError } from "./errors.ts";
 import type { Event } from "./events.ts";
 import type { Key } from "./library.ts";
 
@@ -17,7 +17,12 @@ export interface Recording {
 export class Keys extends Context.Service<
   Keys,
   {
-    readonly events: Stream.Stream<KeyEvent, PlatformError>;
+    readonly missing: Effect.Effect<Option.Option<Permission>, PlatformError>;
+    readonly listen: Effect.Effect<
+      Stream.Stream<KeyEvent, PlatformError>,
+      PlatformError,
+      Scope.Scope
+    >;
   }
 >()("@speechify/core/Keys") {}
 

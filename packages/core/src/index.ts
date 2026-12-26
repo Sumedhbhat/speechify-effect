@@ -9,6 +9,8 @@ export {
 export {
   describe,
   type DictationError,
+  failure,
+  Permission,
   PlatformError,
   RecognizerError,
   TextProblem,

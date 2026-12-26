@@ -1,6 +1,7 @@
 import type { Key, Timing } from "@speechify/core";
 import { keyNames } from "../keys.ts";
-import type { Status as State } from "../status.ts";
+import { Permission, Problem } from "../Permission.tsx";
+import type { Log as Logged, Status as State } from "../status.ts";
 
 const headline = (phase: State["phase"], key: Key, handsFree: boolean): string => {
   switch (phase) {
@@ -10,6 +11,8 @@ const headline = (phase: State["phase"], key: Key, handsFree: boolean): string =
       return "Downloading the speech model";
     case "loading":
       return "Loading the speech model";
+    case "permission":
+      return "Waiting for permission";
     case "ready":
       return handsFree
         ? `Hold ${keyNames[key]} and speak, or tap it twice`
@@ -22,6 +25,9 @@ const headline = (phase: State["phase"], key: Key, handsFree: boolean): string =
       return "Speechify stopped";
   }
 };
+
+const shownPhase = (status: State) =>
+  status.phase === "failed" && status.error?.permission ? "permission" : status.phase;
 
 const percent = (progress = 0) => `${Math.floor(progress * 100)}%`;
 
@@ -50,6 +56,18 @@ const Speed = ({ timing }: { readonly timing: Timing }) => {
   );
 };
 
+const Log = ({ log }: { readonly log: Logged }) => (
+  <section className="log" aria-label="Log">
+    {log.lines.length > 0 && (
+      <>
+        <p>The last lines Speechify wrote:</p>
+        <pre>{log.lines.join("\n")}</pre>
+      </>
+    )}
+    {log.file && <p className="last">The full log is in {log.file}</p>}
+  </section>
+);
+
 interface Props {
   readonly status: State;
   readonly dictationKey: Key;
@@ -58,8 +76,9 @@ interface Props {
 
 export const Status = ({ status, dictationKey, handsFree }: Props) => (
   <section className="page">
-    <h1 aria-live="polite">{headline(status.phase, dictationKey, handsFree)}</h1>
+    <h1 aria-live="polite">{headline(shownPhase(status), dictationKey, handsFree)}</h1>
     {status.phase === "downloading" && <Download progress={status.progress} />}
+    {status.permission && <Permission permission={status.permission} />}
     {status.live && (
       <p className="live" aria-label="Live text">
         {status.live.committed}
@@ -77,10 +96,7 @@ export const Status = ({ status, dictationKey, handsFree }: Props) => (
         Pasted without polishing: {status.notice}
       </p>
     )}
-    {status.error && (
-      <p className="error" role="alert">
-        {status.error}
-      </p>
-    )}
+    {status.error && <Problem problem={status.error} />}
+    {status.log && <Log log={status.log} />}
   </section>
 );

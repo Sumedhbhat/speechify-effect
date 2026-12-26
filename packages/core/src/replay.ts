@@ -3,6 +3,7 @@ import type { Event, Message } from "./events.ts";
 export interface Remembered {
   readonly seq: number;
   readonly status?: Event;
+  readonly permission?: Event;
   readonly live?: Extract<Event, { _tag: "Heard" }>;
   readonly polishing?: Event;
   readonly finished?: Event;
@@ -49,10 +50,17 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...remembered, vocabulary: event };
     case "HistorySaved":
       return remembered;
-    case "Failed":
-      return remembered.status?._tag === "Ready"
-        ? { ...remembered, failure: event }
-        : { ...remembered, status: event };
+    case "NeedsPermission":
+      return { ...remembered, permission: event, status: event };
+    case "Ready": {
+      const { permission: _permission, ...rest } = remembered;
+      return { ...rest, status: event };
+    }
+    case "Failed": {
+      if (remembered.status?._tag === "Ready") return { ...remembered, failure: event };
+      const { permission: _permission, ...rest } = remembered;
+      return { ...rest, status: event };
+    }
     default:
       return { ...remembered, status: event };
   }
@@ -65,6 +73,7 @@ export const snapshot = (
     settings,
     vocabulary,
     status,
+    permission,
     live,
     polishing,
     finished,
@@ -76,7 +85,16 @@ export const snapshot = (
   _tag: "Snapshot",
   id,
   seq,
-  events: [settings, vocabulary, finished, notice, timing, status, live, polishing, failure].filter(
-    (event) => event !== undefined,
-  ),
+  events: [
+    settings,
+    vocabulary,
+    finished,
+    notice,
+    timing,
+    permission === status ? undefined : permission,
+    status,
+    live,
+    polishing,
+    failure,
+  ].filter((event) => event !== undefined),
 });

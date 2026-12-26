@@ -20,10 +20,12 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             sidecar::send,
+            sidecar::sidecar_exit,
             bar::set_bar,
             updates::release_page,
             updates::download_update,
-            updates::install_update
+            updates::install_update,
+            window::open_permission_settings
         ])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {

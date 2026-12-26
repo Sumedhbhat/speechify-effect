@@ -1,10 +1,12 @@
 import { Schema } from "effect";
+import { Permission } from "./errors.ts";
 import { Entry, Settings, SettingsChanges } from "./library.ts";
 import { Term, Vocabulary } from "./text/terms.ts";
 import { Timing } from "./timing.ts";
 import { Transcript } from "./transcript.ts";
 
 export const Event = Schema.TaggedUnion({
+  NeedsPermission: { permission: Permission },
   Downloading: { received: Schema.Number, total: Schema.Number },
   Loading: {},
   Ready: {},
@@ -14,7 +16,7 @@ export const Event = Schema.TaggedUnion({
   Unpolished: { reason: Schema.String, dictation: Schema.Int },
   Timed: { timing: Timing, dictation: Schema.Int },
   Cancelled: { dictation: Schema.Int },
-  Failed: { message: Schema.String },
+  Failed: { message: Schema.String, permission: Schema.optionalKey(Permission) },
   SettingsChanged: { settings: Settings },
   VocabularyChanged: { terms: Vocabulary },
   HistorySaved: {},

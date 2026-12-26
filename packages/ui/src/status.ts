@@ -1,9 +1,10 @@
-import type { Event, Settings, Term, Timing, Transcript } from "@speechify/core";
+import type { Event, Permission, Settings, Term, Timing, Transcript } from "@speechify/core";
 
 export type Phase =
   | "starting"
   | "downloading"
   | "loading"
+  | "permission"
   | "ready"
   | "listening"
   | "polishing"
@@ -15,13 +16,31 @@ export interface Status {
   readonly live?: Transcript;
   readonly dictation?: number;
   readonly last?: string;
-  readonly error?: string;
+  readonly error?: Problem;
   readonly notice?: string;
   readonly timing?: Timing;
   readonly finishedDictation?: number;
   readonly settings?: Settings;
   readonly terms?: ReadonlyArray<Term>;
   readonly saved: number;
+  readonly permission?: Permission;
+  readonly log?: Log;
+}
+
+export interface Problem {
+  readonly message: string;
+  readonly permission?: Permission;
+}
+
+export interface Log {
+  readonly lines: ReadonlyArray<string>;
+  readonly file?: string;
+}
+
+export interface Exit {
+  readonly status?: string;
+  readonly lines?: ReadonlyArray<string>;
+  readonly log?: string;
 }
 
 export const initial: Status = { phase: "starting", saved: 0 };
@@ -63,10 +82,14 @@ export const next = (status: Status, event: Event): Status => {
         ? { ...withoutProgress, phase: "downloading", progress: event.received / event.total }
         : { ...withoutProgress, phase: "downloading" };
     }
+    case "NeedsPermission":
+      return { ...rest, phase: "permission", permission: event.permission };
     case "Loading":
       return { ...rest, phase: "loading" };
-    case "Ready":
-      return { ...rest, phase: "ready" };
+    case "Ready": {
+      const { permission: _permission, ...allowed } = rest;
+      return { ...allowed, phase: "ready" };
+    }
     case "Heard":
       return heard(status, event);
     case "Finished": {
@@ -75,17 +98,31 @@ export const next = (status: Status, event: Event): Status => {
     }
     case "Cancelled":
       return ended(status, event.dictation);
-    case "Failed":
+    case "Failed": {
+      const settled = settledPhases.includes(status.phase);
+      const { permission: _permission, ...stoppedWaiting } = rest;
       return {
-        ...rest,
-        phase: settledPhases.includes(status.phase) ? "ready" : "failed",
-        error: event.message,
+        ...(settled ? rest : stoppedWaiting),
+        phase: settled ? "ready" : "failed",
+        error: event.permission
+          ? { message: event.message, permission: event.permission }
+          : { message: event.message },
       };
+    }
   }
 };
 
-export const stopped = ({ live: _live, ...status }: Status): Status => ({
+const stopMessage = (exit: Exit) =>
+  exit.status
+    ? `The dictation program stopped (${exit.status}).`
+    : "The dictation program stopped.";
+
+export const stopped = (
+  { live: _live, permission: _permission, ...status }: Status,
+  exit: Exit,
+): Status => ({
   ...status,
   phase: "failed",
-  error: status.error ?? "The dictation program stopped.",
+  error: { message: stopMessage(exit) },
+  log: { lines: exit.lines ?? [], ...(exit.log ? { file: exit.log } : {}) },
 });

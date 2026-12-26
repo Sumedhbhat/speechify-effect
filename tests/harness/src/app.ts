@@ -5,6 +5,7 @@ import {
   type Key,
   type Message,
   MessageLine,
+  type Permission,
   Recognizer,
 } from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
@@ -243,12 +244,15 @@ export const startApp = async (options: AppOptions = {}) => {
       await played;
       return release;
     },
-    failMicrophone: (message: string) => perform(machine.failMicrophone(message)),
+    failMicrophone: (message: string, permission?: Permission) =>
+      perform(machine.failMicrophone(message, permission)),
     failPastes: (message: string | undefined) => perform(machine.failPastes(message)),
     nextPaste: () => perform(machine.nextPaste),
     pastesSoFar: () => perform(machine.pastesSoFar),
     closedWithKeyDown: () => perform(machine.closedWithKeyDown),
     finishDownload: () => perform(machine.finishDownload),
+    allowAccessibility: () => perform(machine.setAccessibility(true)),
+    revokeAccessibility: () => perform(machine.setAccessibility(false)),
     close,
   };
 };

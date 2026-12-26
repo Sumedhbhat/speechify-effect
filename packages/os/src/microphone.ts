@@ -16,11 +16,15 @@ const accessDenied = /0x80070005|access is denied/i;
 
 const silent = `The microphone recorded only silence. Check that it is not muted and that Speechify is allowed in ${permissionPage}.`;
 
+const settingsButton = process.platform === "darwin" ? { permission: "Microphone" as const } : {};
+
+const permissionError = (message: string) => new PlatformError({ message, ...settingsButton });
+
+const denied = `Speechify may not use the microphone. Allow it in ${permissionPage}.`;
+
 const explain = (cause: unknown) => {
   const reason = describe(cause);
   const code = cause instanceof DecibriError ? cause.code : undefined;
-  if (code === "PERMISSION_DENIED" || accessDenied.test(reason))
-    return `Speechify may not use the microphone. Allow it in ${permissionPage}.`;
   if (code === "NO_MICROPHONE_FOUND")
     return "No microphone was found. Connect one and check the system's sound settings.";
   if (code === "DEVICE_ENUMERATION_FAILED")
@@ -29,7 +33,12 @@ const explain = (cause: unknown) => {
   return `The microphone could not be opened: ${reason}`;
 };
 
-const toError = (cause: unknown) => new PlatformError({ message: explain(cause) });
+const toError = (cause: unknown) => {
+  const code = cause instanceof DecibriError ? cause.code : undefined;
+  if (code === "PERMISSION_DENIED" || accessDenied.test(describe(cause)))
+    return permissionError(denied);
+  return new PlatformError({ message: explain(cause) });
+};
 
 type AudioQueue = Queue.Queue<Float32Array, PlatformError | Cause.Done>;
 
@@ -45,7 +54,7 @@ const pipeInto = (capture: Capture, queue: AudioQueue) => {
   });
   capture.on("error", (cause) => fail(toError(cause)));
   capture.on("end", () => {
-    if (!sound && received >= enoughToJudge) return fail(new PlatformError({ message: silent }));
+    if (!sound && received >= enoughToJudge) return fail(permissionError(silent));
     Queue.endUnsafe(queue);
   });
 };

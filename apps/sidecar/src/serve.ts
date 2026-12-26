@@ -1,6 +1,6 @@
 import {
   type Chat,
-  describe,
+  failure,
   Feedback,
   type Keys,
   type Microphone,
@@ -51,7 +51,7 @@ export const serve = <E1, E2>(
     const dictation = start(recognizerFor).pipe(
       Effect.withTracer(tracer),
       Effect.provide(platform),
-      Effect.catch((error) => bridge.report({ _tag: "Failed", message: describe(error) })),
+      Effect.catch((error) => bridge.report(failure(error))),
       Effect.andThen(Effect.never),
     );
     const serveCommands = Stream.runForEach(commands, bridge.handle);
