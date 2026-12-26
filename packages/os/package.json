@@ -1,0 +1,14 @@
+{
+  "name": "@speechify/os",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@speechify/core": "*",
+    "effect": "4.1.7",
+    "uiohook-napi": "1.5.5"
+  }
+}

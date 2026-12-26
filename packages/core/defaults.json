@@ -1,6 +1,0 @@
-{
-  "speech_model": "parakeet-unified-en-0.6b",
-  "cleanup_model": "qwen3:1.7b",
-  "teacher_speech_model": "whisper-large-v3",
-  "teacher_cleanup_model": "qwen3.5:9b-q4_K_M"
-}

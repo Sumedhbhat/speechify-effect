@@ -1,0 +1,2 @@
+bun run --silent fmt >/dev/null
+git diff --cached --name-only --diff-filter=ACMR -z | xargs -0 -r git add --

@@ -1,0 +1,28 @@
+{
+  "name": "@speechify/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "model": "node src/fetch-model.ts",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@speechify/core": "*",
+    "@speechify/transcribe-cpp": "*",
+    "effect": "4.1.7"
+  },
+  "nx": {
+    "targets": {
+      "model": {
+        "cache": false
+      },
+      "test": {
+        "dependsOn": [
+          "^typecheck",
+          "model"
+        ]
+      }
+    }
+  }
+}

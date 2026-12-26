@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*"],
+    "shared": ["{workspaceRoot}/tsconfig.base.json", "{workspaceRoot}/bun.lock"]
+  },
+  "targetDefaults": {
+    "typecheck": {
+      "cache": true,
+      "dependsOn": ["^typecheck"],
+      "inputs": ["default", "^default", "shared"]
+    },
+    "start": {
+      "cache": false
+    },
+    "test": {
+      "cache": false,
+      "dependsOn": ["^typecheck"]
+    }
+  },
+  "analytics": false
+}

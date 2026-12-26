@@ -2,400 +2,52 @@ name: CI
 
 on:
   pull_request:
-  workflow_call:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  SPEECHIFY_REQUIRE_NATIVE: '1'
-  BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  TEST_MODEL_URL: https://huggingface.co/handy-computer/whisper-tiny.en-gguf/resolve/9dd46e00ef0577e354e658c07b3ac5580e9cd211/whisper-tiny.en-Q8_0.gguf
-  TEST_MODEL_SHA256: e8c9b73c06344307d8b346e07fbe93dd88d894627854bcff31523f1ce44394fa
-  TEST_TOKEN_MODEL_URL: https://huggingface.co/handy-computer/parakeet-tdt_ctc-110m-gguf/resolve/1c3f0d5378fdd358905cc410a93ed9e64f52d170/parakeet-tdt_ctc-110m-Q4_K_M.gguf
-  TEST_TOKEN_MODEL_SHA256: 486414fd90185a8c8a4ced7c123cfb133ff4f7958426c6b8bd9049946b56b448
-  TEST_STREAM_MODEL_URL: https://huggingface.co/handy-computer/moonshine-streaming-tiny-gguf/resolve/4125c28c22a76494162094ab3566387cd92fb2f5/moonshine-streaming-tiny-Q8_0.gguf
-  TEST_STREAM_MODEL_SHA256: 930e4622ad3a24158b91406c30c977fa6a26b34cb32d6ac3e57cfb23383a869e
-
 jobs:
-  test-linux:
-    name: &test-name Test (${{ matrix.os }})
-    runs-on: &runner ${{ matrix.os }}
-    timeout-minutes: 45
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
+      fail-fast: false
       matrix:
-        include:
-          - &linux
-            os: ubuntu-24.04
-            platform: linux
-            python: python3
-            exe: ''
-    defaults: &bash
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    defaults:
       run:
         shell: bash
-    outputs: &test-outputs
-      measure: ${{ steps.affected.outputs.measure }}
-      coverage: ${{ steps.affected.outputs.coverage }}
-      main_sha: ${{ steps.main.outputs.sha }}
-      same_build: ${{ steps.same.outputs.same }}
-    steps: &test-steps
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Require the branch to be up to date with its base
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if ! git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"; then
-            echo "::error::This branch is behind $BASE_REF. Rebase it onto the latest $BASE_REF and push again."
-            exit 1
-          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install Node packages
-        run: npm ci
-      - name: Find the tasks this change reaches
-        id: affected
-        env:
-          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
-        run: |
-          if [ -n "$BASE_SHA" ]; then
-            tasks="$(npx moon query affected "$BASE_SHA:HEAD" --downstream deep < /dev/null | jq -r '(.tasks // {}) | keys[]')"
-            measure=false
-            if grep -qx 'perf:measure' <<<"$tasks"; then measure=true; fi
-          else
-            tasks="$(npx moon query tasks < /dev/null | jq -r '.tasks | to_entries[] | .key as $p | .value | keys[] | "\($p):\(.)"')"
-            measure="$ON_MAIN"
-          fi
-          pick() { grep -E ":($1)\$" <<<"$tasks" | paste -sd' ' - || true; }
-          {
-            echo "lint=$(pick 'lint|test-report')"
-            echo "test=$(pick 'test|build')"
-            echo "e2e=$(pick run)"
-            echo "coverage=$(pick coverage)"
-            echo "measure=$measure"
-          } >> "$GITHUB_OUTPUT"
-      - name: Install Linux build prerequisites
+          node-version: "24.21.0"
+      - name: Install packages
+        run: bun install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/models
+          key: models-${{ hashFiles('tests/e2e/src/model.ts') }}
+      - name: Format
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libx11-dev libxtst-dev libxi-dev xvfb pulseaudio pulseaudio-utils libasound2-plugins dbus
-      - name: Install the pinned Rust toolchain
-        run: cargo --version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/models
-          key: test-models-${{ env.TEST_MODEL_SHA256 }}-${{ env.TEST_TOKEN_MODEL_SHA256 }}-${{ env.TEST_STREAM_MODEL_SHA256 }}
-      - name: Fetch the speech runtime and the test models
-        run: bash scripts/fetch-test-fixtures.sh "${{ matrix.python }}"
-      - name: Formatting and lints
-        if: runner.os == 'Linux' && steps.affected.outputs.lint != ''
-        run: npx moon run ${{ steps.affected.outputs.lint }}
-      - name: Tests and builds
-        if: steps.affected.outputs.test != ''
-        run: |
-          source .build/test-env.sh
-          npx moon run ${{ steps.affected.outputs.test }}
-      - name: Install Chromium system libraries
-        if: runner.os == 'Linux' && steps.affected.outputs.e2e != ''
-        run: npx playwright install-deps chromium
-      - name: Register executable TypeScript lines for browser coverage
-        if: runner.os == 'Linux' && steps.affected.outputs.e2e != ''
-        run: npx nyc --nycrc-path tests/e2e/nyc.config.json --silent -- true
-      - name: Run Playwright browser tests
-        if: steps.affected.outputs.e2e != ''
-        env:
-          SPEECHIFY_E2E_COVERAGE: ${{ runner.os == 'Linux' && '1' || '0' }}
-        run: npx moon run ${{ steps.affected.outputs.e2e }}
-      - name: Report TypeScript browser coverage
-        if: runner.os == 'Linux' && steps.affected.outputs.e2e != ''
-        run: |
-          test -s .build/e2e/coverage-data/coverage-final.json
-          npx nyc report --nycrc-path tests/e2e/nyc.config.json
-      - name: Require TypeScript browser coverage
-        if: runner.os == 'Linux' && steps.affected.outputs.e2e != ''
-        run: |
-          status=0
-          npx nyc check-coverage --nycrc-path tests/e2e/nyc.config.json \
-            --statements 95 --branches 95 --functions 95 --lines 95 || status=1
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            pipx run --spec 'diff-cover==11.0.4' diff-cover coverage/e2e/lcov.info \
-              --compare-branch "$BASE_SHA" --ignore-staged --ignore-unstaged \
-              --fail-under 100 --show-uncovered --show-covered \
-              --format "html:coverage/e2e/diff.html,markdown:$GITHUB_STEP_SUMMARY" \
-              --include 'packages/ui/src/*.ts' 'packages/ui/src/**/*.ts' \
-              --exclude '**/*.d.ts' '**/*.test.ts' '**/*.spec.ts' '**/*.e2e.ts' '**/tests/**' '**/__tests__/**' || status=1
-          fi
-          exit "$status"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && runner.os == 'Linux' && steps.affected.outputs.e2e != ''
-        with:
-          name: typescript-e2e-coverage-${{ github.run_attempt }}
-          path: coverage/e2e/
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && steps.affected.outputs.e2e != ''
-        with:
-          name: e2e-report-${{ matrix.platform }}-${{ github.run_attempt }}
-          path: .build/e2e/report
-          retention-days: 14
-      - name: Build the performance binary
-        if: steps.affected.outputs.measure == 'true'
-        env:
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
-        run: |
-          npx moon run perf:release
-          mkdir -p .build/perf-bin/head
-          cp "target/release/perf${{ matrix.exe }}" .build/perf-bin/head/
-      - name: Find the commit on main to compare with
-        id: main
-        if: steps.affected.outputs.measure == 'true' && github.event_name == 'pull_request'
-        run: echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: main-cache
-        if: steps.main.outputs.sha
-        with:
-          path: .build/perf-bin/main
-          key: perf-main-reproducible-${{ matrix.platform }}-${{ steps.main.outputs.sha }}
-      - name: Build the performance binary from main
-        if: steps.main.outputs.sha && steps.main-cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        env:
-          MAIN_SHA: ${{ steps.main.outputs.sha }}
-          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C link-arg=/Brepro
-        run: |
-          git worktree add --detach .build/main-src "$MAIN_SHA"
-          if [ -f .build/main-src/tools/ci/cargo-manifests.mjs ]; then node .build/main-src/tools/ci/cargo-manifests.mjs; fi
-          (cd .build/main-src && cargo build --release --locked -p speechify-perf --bin perf --target-dir ../../target)
-          mkdir -p .build/perf-bin/main
-          cp "target/release/perf${{ matrix.exe }}" .build/perf-bin/main/
-          git worktree remove --force .build/main-src
-      - name: Compare the two performance builds
-        id: same
-        if: steps.main.outputs.sha
-        run: |
-          if "${{ matrix.python }}" tools/ci/same-build.py ".build/perf-bin/head/perf${{ matrix.exe }}" ".build/perf-bin/main/perf${{ matrix.exe }}"; then
-            echo "same=true" >> "$GITHUB_OUTPUT"
-            touch .build/perf-bin/same
-            echo "The \`perf\` build is the same as main's on ${{ matrix.platform }}, so only this branch's build is measured." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.affected.outputs.measure == 'true'
-        with:
-          name: perf-bin-${{ matrix.platform }}
-          path: .build/perf-bin
-          retention-days: 3
-          overwrite: true
-
-  test-macos:
-    name: *test-name
-    runs-on: *runner
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        include:
-          - &macos
-            os: macos-15
-            platform: macos
-            python: python3
-            exe: ''
-    outputs: *test-outputs
-    defaults: *bash
-    steps: *test-steps
-
-  test-windows:
-    name: *test-name
-    runs-on: *runner
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        include:
-          - &windows
-            os: windows-2025
-            platform: windows
-            python: python
-            exe: .exe
-    outputs: *test-outputs
-    defaults: *bash
-    steps: *test-steps
-
-  measure-linux:
-    name: &measure-name Measure (${{ matrix.platform }})
-    needs: test-linux
-    if: ${{ !cancelled() && needs.test-linux.result == 'success' && needs.test-linux.outputs.measure == 'true' }}
-    continue-on-error: &measure-optional ${{ github.event_name != 'pull_request' }}
-    runs-on: *runner
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        include: [*linux]
-    defaults: *bash
-    steps: &measure-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: perf-bin-${{ matrix.platform }}
-          path: .build/perf-bin
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/models
-          key: test-models-${{ env.TEST_MODEL_SHA256 }}-${{ env.TEST_TOKEN_MODEL_SHA256 }}-${{ env.TEST_STREAM_MODEL_SHA256 }}
-      - name: Fetch the speech runtime and the test models
-        run: bash scripts/fetch-test-fixtures.sh "${{ matrix.python }}"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/default-models
-          key: default-models-${{ hashFiles('packages/core/defaults.json', 'packages/core/src/catalog.rs') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build/llm/ollama
-          key: ollama-${{ runner.os }}-${{ hashFiles('tools/performance/perf/fetch-ollama.py') }}
-      - name: Fetch Ollama
-        run: '"${{ matrix.python }}" tools/performance/perf/fetch-ollama.py .build/llm'
-      - name: Stop Spotlight indexing
-        if: runner.os == 'macOS'
-        run: sudo mdutil -a -i off
-      - name: Measure speed and run the scenarios
-        env:
-          PERF_PLATFORM: ${{ matrix.platform }}
-          PERF_MODELS_DIR: .build/default-models
-          PYTHON: ${{ matrix.python }}
-        run: |
-          chmod +x .build/perf-bin/*/perf${{ matrix.exe }}
-          main=""
-          if [ -f ".build/perf-bin/main/perf${{ matrix.exe }}" ] && [ ! -f .build/perf-bin/same ]; then
-            main=".build/perf-bin/main/perf${{ matrix.exe }}"
-          fi
-          source .build/test-env.sh
-          bash tools/performance/perf/run.sh .build/llm ".build/perf/${{ matrix.platform }}" ".build/perf-bin/head/perf${{ matrix.exe }}" "$main"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: perf-result-${{ matrix.platform }}
-          path: .build/perf/${{ matrix.platform }}
-          retention-days: 30
-          overwrite: true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: perf-server-log-${{ matrix.platform }}-${{ github.run_attempt }}
-          path: .build/llm/server.log
-          retention-days: 7
-
-  measure-macos:
-    name: *measure-name
-    needs: test-macos
-    if: ${{ !cancelled() && needs.test-macos.result == 'success' && needs.test-macos.outputs.measure == 'true' }}
-    continue-on-error: *measure-optional
-    runs-on: *runner
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        include: [*macos]
-    defaults: *bash
-    steps: *measure-steps
-
-  measure-windows:
-    name: *measure-name
-    needs: test-windows
-    if: ${{ !cancelled() && needs.test-windows.result == 'success' && needs.test-windows.outputs.measure == 'true' }}
-    continue-on-error: *measure-optional
-    runs-on: *runner
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        include: [*windows]
-    defaults: *bash
-    steps: *measure-steps
-
-  coverage-gate:
-    name: Tauri full coverage gate
-    needs: [test-linux, test-macos, test-windows]
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - name: Require passing tests on every platform
-        env:
-          RESULTS: ${{ needs.test-linux.result }} ${{ needs.test-macos.result }} ${{ needs.test-windows.result }}
-        run: test "$RESULTS" = "success success success"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.test-linux.outputs.coverage != ''
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: needs.test-linux.outputs.coverage != ''
-        with:
-          node-version: '24.21.0'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: needs.test-linux.outputs.coverage != ''
-        with:
-          path: .build/models
-          key: test-models-${{ env.TEST_MODEL_SHA256 }}-${{ env.TEST_TOKEN_MODEL_SHA256 }}-${{ env.TEST_STREAM_MODEL_SHA256 }}
-      - name: Install desktop and device prerequisites
-        if: contains(needs.test-linux.outputs.coverage, 'desktop:coverage') || contains(needs.test-linux.outputs.coverage, 'os:coverage')
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libx11-dev libxtst-dev libxi-dev xvfb pulseaudio pulseaudio-utils libasound2-plugins dbus
-      - name: Install coverage tools
-        if: needs.test-linux.outputs.coverage != ''
-        run: |
-          cargo install cargo-llvm-cov --version 0.9.1 --locked
-          npm ci
-      - name: Fetch native test fixtures for engine coverage
-        if: contains(needs.test-linux.outputs.coverage, 'core:coverage') || contains(needs.test-linux.outputs.coverage, 'desktop:coverage')
-        run: bash scripts/fetch-test-fixtures.sh
-      - name: Require coverage of the engine, the application, the desktop host, the OS adapters and the interface
-        if: needs.test-linux.outputs.coverage != ''
-        run: |
-          if [ -f .build/test-env.sh ]; then source .build/test-env.sh; fi
-          npx moon run ${{ needs.test-linux.outputs.coverage }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && needs.test-linux.outputs.coverage != ''
-        with:
-          name: coverage
-          path: coverage/
-          retention-days: 14
-
-  performance:
-    name: Performance report
-    needs: [test-linux, test-macos, test-windows, measure-linux, measure-macos, measure-windows]
-    if: ${{ !cancelled() && needs.test-linux.outputs.measure == 'true' && (github.event_name == 'pull_request' || (github.ref == 'refs/heads/main' && needs.measure-linux.result == 'success' && needs.measure-macos.result == 'success' && needs.measure-windows.result == 'success')) }}
-    continue-on-error: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/performance-report
-        with:
-          target: ${{ github.event_name == 'pull_request' && 'branch' || 'main' }}
-          main-sha: ${{ needs.test-linux.outputs.main_sha || needs.test-macos.outputs.main_sha || needs.test-windows.outputs.main_sha }}
-          same-build: >-
-            ${{ needs.test-linux.outputs.same_build == 'true' && 'linux' || '' }}
-            ${{ needs.test-macos.outputs.same_build == 'true' && 'macos' || '' }}
-            ${{ needs.test-windows.outputs.same_build == 'true' && 'windows' || '' }}
-          measured: >-
-            ${{ needs.measure-linux.result == 'success' && 'linux' || '' }}
-            ${{ needs.measure-macos.result == 'success' && 'macos' || '' }}
-            ${{ needs.measure-windows.result == 'success' && 'windows' || '' }}
+        run: bun run fmt:check
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: bun run lint
+      - name: Typecheck
+        run: bun run check
+      - name: Test
+        run: bun run test

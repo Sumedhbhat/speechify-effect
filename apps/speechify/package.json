@@ -1,0 +1,16 @@
+{
+  "name": "@speechify/app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node-shared": "4.1.7",
+    "@speechify/core": "*",
+    "@speechify/os": "*",
+    "@speechify/transcribe-cpp": "*",
+    "effect": "4.1.7"
+  }
+}

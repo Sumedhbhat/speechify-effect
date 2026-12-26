@@ -16,7 +16,7 @@ jobs:
       HAS_ALERTS_TOKEN: ${{ secrets.DEPENDABOT_ALERTS_TOKEN != '' }}
     steps:
       - if: env.HAS_ALERTS_TOKEN != 'true'
-        run: echo "::warning::DEPENDABOT_ALERTS_TOKEN is not set, so security fixes won't auto-merge. See README.md#releasing."
+        run: echo "::warning::DEPENDABOT_ALERTS_TOKEN is not set, so security fixes won't auto-merge."
 
       - id: meta
         if: env.HAS_ALERTS_TOKEN == 'true'

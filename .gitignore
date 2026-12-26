@@ -1,11 +1,4 @@
-target/
 node_modules/
 dist/
-coverage/
+.nx/
 .build/
-desktop/resources/native/
-desktop/gen/
-*.profraw
-lcov.info
-__pycache__/
-.moon/cache/
