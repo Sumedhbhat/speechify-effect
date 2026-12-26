@@ -12,8 +12,8 @@ runs:
           ~/.cargo/registry
           ~/.cargo/git
           target/debug
-        key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-        restore-keys: cargo-${{ runner.os }}-
+        key: cargo-nodebug-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        restore-keys: cargo-nodebug-${{ runner.os }}-
     - name: Typecheck and lint the shell
       shell: bash
       run: bunx nx run-many -t typecheck lint
