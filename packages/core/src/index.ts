@@ -46,4 +46,4 @@ export { addTerm, removeTerm, resolveTerms, Term, Vocabulary } from "./text/term
 export { Timing, timingTracer } from "./timing.ts";
 export { fullText, Transcript } from "./transcript.ts";
 export { type Kept, keptNowhere, type LeftOver, Unfinished } from "./unfinished.ts";
-export { Channel, installedChannel, type Release, releases, Updater } from "./updates.ts";
+export { Channel, installedChannel, type Release, releases, update, Updater } from "./updates.ts";

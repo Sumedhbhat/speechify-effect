@@ -5,6 +5,7 @@ import {
   type Release,
   releases,
   type SettingsChanges,
+  update,
   Updater,
 } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
@@ -13,6 +14,7 @@ import { useState } from "react";
 
 const desktop = Layer.succeed(Updater, {
   page: (page) => invoke<string>("release_page", { page }),
+  download: (version) => invoke<void>("download_update", { version }),
   install: (version) => invoke<void>("install_update", { version }),
 });
 
@@ -30,6 +32,7 @@ export const Updates = ({ version, preference, change, dictating }: Props) => {
   const [error, setError] = useState<string>();
   const [items, setItems] = useState<readonly Release[]>();
   const [next, setNext] = useState<number>();
+  const [downloaded, setDownloaded] = useState<string>();
   const [selected, setSelected] = useState<string>();
 
   const reset = () => {
@@ -66,20 +69,23 @@ export const Updates = ({ version, preference, change, dictating }: Props) => {
     }
   };
 
-  const install = async () => {
-    if (!selected || dictating) return;
+  const ready = selected !== undefined && downloaded === selected;
+
+  const proceed = async () => {
+    if (!selected || (ready && dictating)) return;
+    const step = ready ? "install" : "download";
     setError(undefined);
-    setBusy(`Installing ${selected}…`);
+    setBusy(`${ready ? "Installing" : "Downloading"} ${selected}…`);
     try {
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const updater = yield* Updater;
-          yield* Effect.tryPromise(() => updater.install(selected));
-        }).pipe(Effect.provide(desktop)),
-      );
-      setBusy("Restarting…");
+      setDownloaded(undefined);
+      await Effect.runPromise(update(step, selected).pipe(Effect.provide(desktop)));
+      if (ready) setBusy("Restarting…");
+      else {
+        setDownloaded(selected);
+        setBusy(undefined);
+      }
     } catch (cause) {
-      setError(`Could not install ${selected}. ${describe(cause)}`);
+      setError(`Could not ${step} ${selected}. ${describe(cause)}`);
       setBusy(undefined);
     }
   };
@@ -112,47 +118,48 @@ export const Updates = ({ version, preference, change, dictating }: Props) => {
       {items?.length === 0 && (
         <small>No signed {channel.toLowerCase()} releases are available yet.</small>
       )}
-      {items?.map((item) => (
-        <label className="release" key={item.version}>
-          <input
-            type="radio"
-            name="release"
-            disabled={!!busy || version === item.version}
-            checked={selected === item.version}
-            onChange={() => {
-              setSelected(item.version);
-              setError(undefined);
-            }}
-          />
-          <span>
-            {item.branch && <strong>{item.branch}</strong>}
-            {item.version}
-            {version === item.version && " (installed)"}
-            <small>
-              <time dateTime={item.date}>{item.date.slice(0, 10)}</time>
-            </small>
-          </span>
-        </label>
-      ))}
+      {items && items.length > 0 && (
+        <div className="release-list" role="radiogroup" aria-label="Available releases">
+          {items.map((item) => (
+            <label className="release" key={item.version}>
+              <input
+                type="radio"
+                name="release"
+                disabled={!!busy || version === item.version}
+                checked={selected === item.version}
+                onChange={() => {
+                  setSelected(item.version);
+                  setError(undefined);
+                }}
+              />
+              <span>
+                {item.branch && <strong>{item.branch}</strong>}
+                {item.version}
+                {version === item.version && " (installed)"}
+                <small>
+                  <time dateTime={item.date}>{item.date.slice(0, 10)}</time>
+                </small>
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
       {next && (
         <button type="button" disabled={!!busy} onClick={() => check(next)}>
           Load older previews
         </button>
       )}
-      {selected && (
+      {selected && !busy && (
         <>
-          <small>
-            {dictating
-              ? "Finish dictating before installing."
-              : `This replaces ${version} with ${selected} and restarts the app.`}
-          </small>
-          <button
-            className="install"
-            type="button"
-            disabled={!!busy || dictating}
-            onClick={install}
-          >
-            Install {selected} and restart
+          {ready && (
+            <small>
+              {dictating
+                ? "Finish dictating before installing."
+                : `This replaces ${version} with ${selected} and restarts the app.`}
+            </small>
+          )}
+          <button className="install" type="button" disabled={ready && dictating} onClick={proceed}>
+            {ready ? `Install ${selected} and restart` : `Download ${selected}`}
           </button>
         </>
       )}

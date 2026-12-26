@@ -69,6 +69,7 @@ const connect = async (
   let attached = false;
   if (updater) {
     await page.exposeFunction("speechifyPage", updater.page);
+    await page.exposeFunction("speechifyDownload", updater.download);
     await page.exposeFunction("speechifyInstall", updater.install);
   }
   const replay = holdReplay ? holding() : undefined;

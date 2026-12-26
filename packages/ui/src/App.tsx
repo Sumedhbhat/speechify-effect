@@ -41,13 +41,13 @@ export const App = () => {
       {page === "Status" && <Status status={status} dictationKey={key} handsFree={handsFree} />}
       {page === "History" && <History key={status.saved} />}
       {page === "Words" && <Words terms={status.terms} />}
-      {page === "Settings" && (
+      <div hidden={page !== "Settings"}>
         <Settings
           choices={status.settings}
           version={version}
           dictating={status.phase === "listening" || status.phase === "polishing"}
         />
-      )}
+      </div>
       {version && <footer className="version">Speechify {version}</footer>}
     </main>
   );

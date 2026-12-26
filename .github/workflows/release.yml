@@ -210,23 +210,33 @@ jobs:
       - name: Create the release
         run: |
           tag="v$VERSION"
-          if found="$(gh release view "$tag" --json isDraft --jq .isDraft 2>&1)"; then
-            if [ "$found" = true ]; then
-              echo "An unfinished draft of $tag already exists. Inspect it before retrying." >&2
+          draft=""
+          if found="$(gh release view "$tag" --json isDraft,targetCommitish 2>&1)"; then
+            if [ "$(jq -r .isDraft <<<"$found")" != true ]; then
+              echo "::notice::$tag is already released. Bump the patch version to publish a fix."
+              exit 0
+            fi
+            if [ "$(jq -r .targetCommitish <<<"$found")" != "$GITHUB_SHA" ]; then
+              echo "The draft of $tag belongs to another commit." >&2
               exit 1
             fi
-            echo "::notice::$tag is already released. Bump the patch version to publish a fix."
-            exit 0
+            draft="$tag"
           elif ! grep -qi "release not found" <<<"$found"; then
             echo "$found" >&2
             exit 1
           fi
           if tagged="$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha 2>&1)"; then
-            echo "$tag already exists at $tagged. Refusing to reuse it." >&2
-            exit 1
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "$tag already points at $tagged. Refusing to move it." >&2
+              exit 1
+            fi
           elif ! grep -q 'HTTP 404' <<<"$tagged"; then
             echo "$tagged" >&2
             exit 1
+          fi
+          if [ -n "$draft" ]; then
+            echo "Rebuilding the unfinished draft of $tag"
+            gh release delete "$draft" --yes
           fi
           title="Speechify Effect $VERSION"
           flags=()

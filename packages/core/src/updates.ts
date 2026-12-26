@@ -1,4 +1,5 @@
 import { Context, Effect, Schema } from "effect";
+import { describe, PlatformError } from "./errors.ts";
 
 export const Channel = Schema.Literals(["Stable", "Nightly", "Preview"]);
 export type Channel = typeof Channel.Type;
@@ -10,9 +11,19 @@ export class Updater extends Context.Service<
   Updater,
   {
     readonly page: (page: number | null) => Promise<string>;
+    readonly download: (version: string) => Promise<void>;
     readonly install: (version: string) => Promise<void>;
   }
 >()("@speechify/core/Updater") {}
+
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) => new PlatformError({ message: describe(cause) }),
+  });
+
+export const update = (step: "download" | "install", version: string) =>
+  Effect.flatMap(Updater, (updater) => request(() => updater[step](version)));
 
 const GitHubRelease = Schema.Struct({
   name: Schema.NullOr(Schema.String),
@@ -46,7 +57,7 @@ export const releases = (channel: Channel, start = 1) =>
     const updater = yield* Updater;
     let page = start;
     while (true) {
-      const data = yield* Effect.tryPromise(() => updater.page(channel === "Stable" ? null : page));
+      const data = yield* request(() => updater.page(channel === "Stable" ? null : page));
       const items = decode(data);
       const matches = items
         .flatMap((item) => releaseOn(channel, item))

@@ -38,7 +38,14 @@ test("only a chosen preview installs, including an older one on another page", a
   await page.getByRole("radio", { name: /audio\/stream.*0\.2\.0-preview\.9.*2026-12-10/ }).check();
   expect(feed.pages).toEqual([1, 2]);
   expect(feed.installs).toEqual([]);
-  await page.getByRole("button", { name: "Install 0.2.0-preview.9 and restart" }).click();
+  await page.getByRole("button", { name: "Download 0.2.0-preview.9" }).click();
+  await page.getByRole("button", { name: "Status" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const install = page.getByRole("button", { name: "Install 0.2.0-preview.9 and restart" });
+  await expect(install).toBeEnabled();
+  expect(feed.downloads).toEqual(["0.2.0-preview.9"]);
+  expect(feed.installs).toEqual([]);
+  await install.click();
   await expect(page.getByRole("status")).toHaveText("Restarting…");
   expect(feed.installs).toEqual(["0.2.0-preview.9"]);
 });
@@ -74,5 +81,30 @@ test("Stable uses latest and switching to Nightly survives a restart without ins
   await expect(later.getByRole("radio")).toHaveCount(1);
   await expect(later.getByRole("radio", { name: /nightly\.24/ })).toBeVisible();
   expect(feed.pages).toEqual([null, 1, 2]);
+  expect(feed.installs).toEqual([]);
+});
+
+test("a failed check and a failed install keep the reason and allow a retry", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater(
+    [[older]],
+    new Error("GitHub rate limit"),
+    "Administrator access denied",
+  );
+  await openWindow(await launch({ holdDownload: true }), { updater: feed.service });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Check for updates" }).click();
+  await expect(page.getByRole("alert")).toContainText("GitHub rate limit");
+  await page.getByLabel("Update channel").selectOption("Preview");
+  await page.getByRole("button", { name: "Browse previews" }).click();
+  await page.getByRole("radio", { name: /audio\/stream/ }).check();
+  const download = page.getByRole("button", { name: /Download 0.2.0/ });
+  await download.click();
+  await page.getByRole("button", { name: /Install 0.2.0/ }).click();
+  await expect(page.getByRole("alert")).toContainText("Administrator access denied");
+  await expect(download).toBeEnabled();
   expect(feed.installs).toEqual([]);
 });

@@ -10,7 +10,7 @@ Speechify Effect ships on three channels.
 
 The root `package.json` is the source of the app version. CI passes the full version to Tauri, so the window footer, the executable's `--version` output, installer names, `VERSION` file and release title agree. Each release carries `SHA256SUMS`. The numeric GitHub run number keeps versions unique and sortable even when branch names contain slashes or punctuation.
 
-Pull requests build the installers and keep them as workflow artifacts for a week. They never publish or use the signing secrets. Pushes and manual runs publish only after the builds and tests pass. The workflow attaches all files to a draft before making it public. A rerun skips a published version and stops on an existing tag or unfinished draft. Inspect a draft before recovering it. Never move a tag or replace a released file.
+Pull requests build the installers and keep them as workflow artifacts for a week. They never publish or use the signing secrets. Pushes and manual runs publish only after the builds and tests pass. The workflow attaches all files to a draft before making it public. A rerun skips a published version. It can rebuild an unfinished draft for the same commit and stops if the tag or draft belongs to a different commit. Never move a tag or replace a released file.
 
 ## Publish a preview
 
@@ -27,7 +27,7 @@ Open **Settings → Updates**. The installed version and its channel appear abov
 - **Stable** uses GitHub's latest stable release. **Nightly** finds the newest signed nightly and skips previews. Click **Check for updates**.
 - **Preview** lists signed previews by branch, version and publication date. Click **Browse previews**, then **Load older previews** if needed.
 
-Choose a release and click **Install <version> and restart**. This also works for an older version. Finish dictating first. Linux may prompt for administrator access to run `dpkg`. The app never checks or installs in the background. Releases from before signed updates were added require a manual install.
+Choose a release, click **Download <version>**, then click **Install <version> and restart** after verification. This also works for an older version. Finish dictating first. Linux may prompt for administrator access to run `dpkg`. The app never checks or installs in the background. Releases from before signed updates were added require a manual install.
 
 ## Updater signatures
 

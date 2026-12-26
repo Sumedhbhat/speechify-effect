@@ -1,12 +1,12 @@
 use semver::Version;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, WebviewWindow};
-use tauri_plugin_updater::UpdaterExt;
+use tauri::{AppHandle, WebviewWindow, async_runtime::Mutex};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 const REPOSITORY: &str = "Sumedhbhat/speechify-effect";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+const BUSY: &str = "An update is already in progress.";
+static DOWNLOAD: Mutex<Option<(Update, Vec<u8>)>> = Mutex::const_new(None);
 
 fn main_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != crate::window::MAIN {
@@ -47,20 +47,11 @@ pub async fn release_page(window: WebviewWindow, page: Option<u32>) -> Result<St
 }
 
 #[tauri::command]
-pub async fn install_update(window: WebviewWindow, app: AppHandle, version: String) -> Result<(), String> {
+pub async fn download_update(window: WebviewWindow, app: AppHandle, version: String) -> Result<(), String> {
     main_window(&window)?;
-    if INSTALLING.swap(true, Ordering::AcqRel) {
-        return Err("An update is already in progress.".into());
-    }
-    let result = install(&app, &version).await;
-    if result.is_err() {
-        INSTALLING.store(false, Ordering::Release);
-    }
-    result
-}
-
-async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
-    let selected = Version::parse(version).map_err(|e| e.to_string())?;
+    let mut download = DOWNLOAD.try_lock().map_err(|_| BUSY)?;
+    *download = None;
+    let selected = Version::parse(&version).map_err(|e| e.to_string())?;
     let base = format!("https://github.com/{REPOSITORY}/releases/download/v{selected}/");
     let endpoint = format!("{base}update.json")
         .parse()
@@ -87,10 +78,26 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
         return Err("The installer does not belong to the selected release.".into());
     }
     update.timeout = Some(Duration::from_secs(600));
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| e.to_string())?;
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    *download = Some((update, bytes));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install_update(window: WebviewWindow, app: AppHandle, version: String) -> Result<(), String> {
+    main_window(&window)?;
+    let mut download = DOWNLOAD.try_lock().map_err(|_| BUSY)?;
+    let (update, bytes) = download
+        .take()
+        .filter(|(update, _)| update.version == version)
+        .ok_or("Download this version before installing.")?;
+    update.install(bytes).map_err(|error| {
+        if cfg!(windows) {
+            format!("{error}. Restart Speechify Effect to resume dictation.")
+        } else {
+            error.to_string()
+        }
+    })?;
     app.request_restart();
     Ok(())
 }
