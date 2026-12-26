@@ -17,6 +17,7 @@ export interface Reserved {
 export class Recognizer extends Context.Service<
   Recognizer,
   {
+    readonly model: string;
     readonly reserve: Effect.Effect<Reserved, never, Scope.Scope>;
   }
 >()("@speechify/core/Recognizer") {}

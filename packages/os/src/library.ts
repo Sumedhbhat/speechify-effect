@@ -1,23 +1,30 @@
 import {
   defaultSettings,
   describe,
-  Entry,
+  LearnedTable,
   Library,
+  mergeLearned,
   PlatformError,
   resolveTerms,
+  sampleRate,
+  Saved,
   Settings,
   type Term,
   Vocabulary,
 } from "@speechify/core";
 import { Effect, Layer, Option, Ref, Schema } from "effect";
-import { appendFile, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, open, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { encodeFlac } from "./flac.ts";
 
 const settingsFile = "settings.json";
 const historyFile = "history.jsonl";
 const vocabularyFile = "vocabulary.json";
-
-const Saved = Schema.Struct({ ...Entry.fields, recording: Schema.optionalKey(Schema.String) });
+const recordingsDir = "recordings";
+const learnedDir = "learned";
+const largest = 32_767;
+const smallest = -32_768;
+const decodeTable = Schema.decodeUnknownEffect(Schema.fromJsonString(LearnedTable));
 
 const decodeSaved = Schema.decodeUnknownOption(Schema.fromJsonString(Saved));
 const encodeSaved = Schema.encodeSync(Schema.fromJsonString(Saved));
@@ -38,7 +45,7 @@ const readOrEmpty = (path: string) =>
     Effect.catchIf(isMissing, () => Effect.succeed("")),
   );
 
-const writeWhole = (path: string, contents: string) =>
+const writeWhole = (path: string, contents: string | Uint8Array) =>
   attempt(`writing ${path}`, async () => {
     await writeFile(`${path}.partial`, contents);
     await rename(`${path}.partial`, path);
@@ -78,6 +85,42 @@ const loadOrDefault = <A>(path: string, schema: Schema.Codec<A, unknown>, fallba
     return fallback;
   });
 
+const deviceTable = (path: string) =>
+  readOrEmpty(path).pipe(
+    Effect.flatMap(decodeTable),
+    Effect.map(({ entries }) => [{ device: basename(path, ".json"), entries }]),
+    Effect.catch((error) =>
+      Effect.as(Effect.logWarning(`skipped learned words in ${path}: ${error.message}`), []),
+    ),
+  );
+
+const learnedIn = (dir: string) =>
+  attempt(`listing ${dir}`, () => readdir(dir)).pipe(
+    Effect.catchIf(isMissing, () => Effect.succeed([])),
+    Effect.flatMap((names) =>
+      Effect.forEach(names.filter((name) => name.endsWith(".json")).toSorted(), (name) =>
+        deviceTable(join(dir, name)),
+      ),
+    ),
+    Effect.map((tables) => mergeLearned(tables.flat())),
+    Effect.catch((error) =>
+      Effect.as(Effect.logWarning(`learned words could not be read: ${error.message}`), []),
+    ),
+  );
+
+const pcmOf = (audio: Float32Array) => {
+  const samples = new Int16Array(audio.length);
+  for (let i = 0; i < audio.length; i++)
+    samples[i] = Math.round(Math.min(largest, Math.max(smallest, (audio[i] ?? 0) * -smallest)));
+  return samples;
+};
+
+const keepRecordingIn = (dir: string, name: string, audio: Float32Array) =>
+  attempt(`creating ${dir}`, () => mkdir(dir, { recursive: true })).pipe(
+    Effect.andThen(Effect.sync(() => encodeFlac(pcmOf(audio), sampleRate))),
+    Effect.flatMap((flac) => writeWhole(join(dir, name), flac)),
+  );
+
 export const LibraryIn = (dir: string) =>
   Layer.effect(
     Library,
@@ -95,13 +138,13 @@ export const LibraryIn = (dir: string) =>
           writeWhole(join(dir, settingsFile), JSON.stringify(next, null, 2)).pipe(
             Effect.andThen(Ref.set(settings, next)),
           ),
-        record: (entry: Entry, recording?: string) =>
+        record: (saved: Saved) =>
           attempt("saving the dictation", () =>
-            appendLine(
-              join(dir, historyFile),
-              encodeSaved(recording === undefined ? entry : { ...entry, recording }),
-            ),
+            appendLine(join(dir, historyFile), encodeSaved(saved)),
           ),
+        keepRecording: (name: string, audio: Float32Array) =>
+          keepRecordingIn(join(dir, recordingsDir), name, audio),
+        learned: learnedIn(join(dir, learnedDir)),
         hasRecorded: (recording: string) =>
           Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
             savedIn(lines).some((saved) => saved.recording === recording),

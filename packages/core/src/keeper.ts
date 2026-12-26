@@ -50,5 +50,5 @@ export const keep = (recording: Recording, kept: Kept | undefined) =>
       ),
       Effect.forkScoped,
     );
-    return { heard, capped, fiber };
+    return { heard, capped, fiber, samples: Effect.sync(() => count) };
   });

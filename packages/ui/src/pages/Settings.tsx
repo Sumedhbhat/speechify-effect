@@ -3,7 +3,7 @@ import { type KeyboardEvent, useState } from "react";
 import { keyNames, keys } from "../keys.ts";
 import { changeSettings } from "../library.ts";
 
-type Switch = "cleanup" | "bar" | "handsFree" | "polish";
+type Switch = "cleanup" | "bar" | "handsFree" | "polish" | "keepRecordings" | "learnedWords";
 type Field = "polishUrl" | "polishModel";
 
 const switches: ReadonlyArray<{
@@ -25,6 +25,16 @@ const switches: ReadonlyArray<{
     key: "handsFree",
     label: "Hands-free",
     hint: "Tap the key twice to keep listening; tap it once more to paste.",
+  },
+  {
+    key: "keepRecordings",
+    label: "Keep recordings",
+    hint: "Save the sound of each dictation in the data folder, so the learning tools can learn your voice. Speechify never sends them anywhere.",
+  },
+  {
+    key: "learnedWords",
+    label: "Use learned words",
+    hint: "Correct words the speech model often mishears, using tables the learning tools made from your dictations. They work with any model, and your own words win.",
   },
   {
     key: "polish",

@@ -12,6 +12,18 @@ updates:
         applies-to: version-updates
         update-types: [minor, patch]
 
+  - package-ecosystem: uv
+    directory: /tools/learning
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 14
+    labels: [dependencies]
+    groups:
+      minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -3,6 +3,7 @@ import type { PlatformError } from "./errors.ts";
 
 export interface Kept {
   readonly name: string;
+  readonly read: Effect.Effect<Float32Array, PlatformError>;
   readonly append: (audio: Float32Array) => Effect.Effect<void, PlatformError>;
   readonly forget: Effect.Effect<void>;
 }
@@ -30,6 +31,7 @@ export const keptNowhere = Layer.effect(
         Ref.updateAndGet(begun, (count) => count + 1),
         (count) => ({
           name: `unkept-${count}`,
+          read: Effect.succeed(new Float32Array()),
           append: () => Effect.void,
           forget: Effect.void,
         }),

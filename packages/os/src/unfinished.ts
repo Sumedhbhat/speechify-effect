@@ -115,6 +115,10 @@ const keptIn = (name: string, path: string, file: FileHandle) => {
   const closed = Effect.promise(() => (closing ??= file.close().catch(() => undefined)));
   const kept: Kept = {
     name,
+    read: Effect.map(
+      attempt(`reading ${path}`, () => readFile(path)),
+      samplesIn,
+    ),
     append: (audio) =>
       attempt(`keeping ${path}`, async () => {
         const bytes = pcm(audio);

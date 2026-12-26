@@ -125,6 +125,28 @@ jobs:
         if: runner.os != 'Linux'
         run: bunx nx run-many -t test -p @speechify/e2e @speechify/desktop --output-style=stream
 
+  learning:
+    name: Learning tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/learning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: tools/learning/uv.lock
+      - name: Format
+        run: uv run --locked ruff format --check .
+      - name: Lint
+        run: uv run --locked ruff check .
+      - name: Test
+        run: uv run --locked --extra train pytest -q
+
   performance:
     name: Performance (${{ matrix.os }})
     if: github.event_name != 'push' || github.workflow == 'Release'

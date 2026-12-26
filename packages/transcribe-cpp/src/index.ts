@@ -1,6 +1,7 @@
 import { describe, Recognizer, RecognizerError, type Transcript } from "@speechify/core";
 import { Effect, Layer, Semaphore } from "effect";
 import { type ModelOptions, type Session, type Stream, TranscribeModel } from "transcribe-cpp";
+import { basename, extname } from "node:path";
 
 const fail = (operation: string) => (cause: unknown) =>
   new RecognizerError({ message: `${operation}: ${describe(cause)}` });
@@ -88,6 +89,7 @@ export const layer = (modelPath: string) =>
       const oneAtATime = yield* Semaphore.make(1);
       const reserved = { stream: streamWith(session), transcribe: transcribeWith(session) };
       return {
+        model: basename(modelPath, extname(modelPath)),
         reserve: Effect.as(oneAtATime.takeScoped(1), reserved),
       };
     }),
