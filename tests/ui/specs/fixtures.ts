@@ -1,3 +1,4 @@
+import type { Updater } from "@speechify/core";
 import { test as base, type Page } from "@playwright/test";
 import { type App, type AppOptions, startApp } from "@speechify/harness";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +16,8 @@ interface WindowOptions {
   readonly path?: string;
   readonly label?: string;
   readonly holdReplay?: boolean;
+  readonly installed?: string;
+  readonly updater?: Updater["Service"];
 }
 
 const isSnapshot = (line: string) => (JSON.parse(line) as { _tag: string })._tag === "Snapshot";
@@ -61,9 +64,14 @@ const holding = (): Hold => {
 const connect = async (
   page: Page,
   app: App,
-  { path = "/", label = "main", holdReplay = false }: WindowOptions,
+  { path = "/", label = "main", holdReplay = false, installed = version, updater }: WindowOptions,
 ) => {
   let attached = false;
+  if (updater) {
+    await page.exposeFunction("speechifyPage", updater.page);
+    await page.exposeFunction("speechifyDownload", updater.download);
+    await page.exposeFunction("speechifyInstall", updater.install);
+  }
   const replay = holdReplay ? holding() : undefined;
   await page.exposeBinding("speechifySend", (_source, line: string) => {
     if (!attached) deliverTo(page, app, replay);
@@ -72,7 +80,7 @@ const connect = async (
   });
   await page.addInitScript((shell) => Object.assign(window, shell), {
     speechifyWindow: label,
-    speechifyVersion: version,
+    speechifyVersion: installed,
   });
   await page.addInitScript({ path: shellScript });
   await page.goto(path);

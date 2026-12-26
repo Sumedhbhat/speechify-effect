@@ -2,7 +2,10 @@
   "name": "@speechify/harness",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./updates": "./src/updates.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },

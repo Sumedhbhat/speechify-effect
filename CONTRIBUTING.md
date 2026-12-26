@@ -51,8 +51,8 @@ To dictate, Settings → Privacy & security → Microphone must allow desktop ap
 ## 2. Get the code and check your setup
 
 ```sh
-git clone https://github.com/Sumedhbhat/speechify.git
-cd speechify
+git clone https://github.com/Sumedhbhat/speechify-effect.git
+cd speechify-effect
 rustup toolchain install
 bun install
 bun run check
@@ -93,6 +93,12 @@ bun run coverage   # the report is in .build/coverage/report
 ```
 
 CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+
+### Checking the updater
+
+Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Development builds can browse public releases. Only test installation from a packaged build on a disposable machine.
+
+To publish a permanent preview, push a trusted branch and use **Actions → Release → Run workflow**. Select that branch and click **Run workflow**. [Release instructions](docs/releases.md) cover signing, choosing a release and switching channels.
 
 ### Mutation testing
 
