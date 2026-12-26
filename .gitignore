@@ -9,3 +9,4 @@ playwright-report/
 .shell/
 apps/desktop/sidecar/
 apps/desktop/binaries/
+stryker-output-*.json

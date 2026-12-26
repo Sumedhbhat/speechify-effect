@@ -94,6 +94,19 @@ bun run coverage   # the report is in .build/coverage/report
 
 CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
 
+### Mutation testing
+
+Coverage shows which lines the tests run. Mutation testing shows whether they would notice those lines being wrong. [StrykerJS](https://stryker-mutator.io) makes hundreds of small changes to the code in `packages/*/src` and `apps/sidecar/src`, such as `>=` to `>` or `true` to `false`, and runs the tests in `tests/e2e` against each one. A change the tests fail on is **killed**. One they still pass is a **survivor**, and points at behaviour nothing checks.
+
+It is slow, so it runs weekly and on demand from the **Mutation testing** workflow, never on pull requests, and it never fails a build. The HTML report is uploaded with the run. To try it locally on a few files:
+
+```sh
+cd tests/mutation
+bun run mutate --mutate packages/core/src/trigger.ts,packages/core/src/text/rules/fillers.ts
+```
+
+The report is in `.build/mutation/report.html`. Stryker edits your files in place while it runs and puts them back when it ends, so let it finish, or run `git checkout` on those files if you stop it. It remembers results in `.build/mutation/incremental.json` and only tests mutants again when their code or the tests change. The Playwright tests are left out, because each mutant would start a browser.
+
 The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
 
 ## 5. Build an installer
