@@ -1,0 +1,64 @@
+name: Build an installer
+description: Builds and checks this platform's bundle. Bun, Node and the packages must already be installed.
+inputs:
+  bundles:
+    description: The bundle type to ask Tauri for.
+    required: true
+  version:
+    description: The version to build. Empty means a development version of the one in package.json.
+    default: ""
+outputs:
+  version:
+    description: The version that was built.
+    value: ${{ steps.version.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Determine the version
+      id: version
+      shell: bash
+      env:
+        REQUESTED: ${{ inputs.version }}
+      run: |
+        manifest="$(node -p 'JSON.parse(fs.readFileSync("package.json", "utf8")).version')"
+        if ! [[ "$manifest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "package.json version $manifest is not X.Y.Z." >&2; exit 1
+        fi
+        version="${REQUESTED:-$manifest-dev.$GITHUB_RUN_NUMBER}"
+        echo "Building $version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - name: Install Linux libraries
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cargo
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ runner.os == 'macOS' && 'target/release' || 'target' }}
+        key: release-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        restore-keys: release-${{ runner.os }}-
+    - name: Build
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        BUNDLES: ${{ inputs.bundles }}
+      run: |
+        rm -rf target/release/bundle
+        cd apps/desktop
+        bunx tauri build --ci --config tauri.bundle.json --config "{\"version\":\"$VERSION\"}" --bundles "$BUNDLES" -- --locked
+        cd ../..
+        node apps/desktop/scripts/check-bundle.ts
+        test "$(target/release/speechify-effect --version | tr -d '\r')" = "speechify $VERSION"
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.event_name == 'push'
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ runner.os == 'macOS' && 'target/release' || 'target' }}
+        key: ${{ steps.cargo.outputs.cache-primary-key }}

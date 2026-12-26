@@ -12,5 +12,17 @@
     "@speechify/os": "*",
     "@speechify/transcribe-cpp": "*",
     "effect": "4.1.7"
+  },
+  "nx": {
+    "targets": {
+      "start": {
+        "inputs": [
+          "default",
+          "^default",
+          "shared",
+          "ci"
+        ]
+      }
+    }
   }
 }

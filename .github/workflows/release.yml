@@ -3,15 +3,14 @@ name: Release
 on:
   push:
     branches: [main, "release/**"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: release-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -45,7 +44,7 @@ jobs:
               case "$manifest" in "$line".*) ;; *) echo "package.json version $manifest does not belong to release/$line." >&2; exit 1 ;; esac
               channel=stable version="$manifest" ;;
             push:refs/heads/main) channel=nightly version="$manifest-nightly.$GITHUB_RUN_NUMBER" ;;
-            *) channel=none version="$manifest-dev.$GITHUB_RUN_NUMBER" ;;
+            *) echo "Releases come only from main and release/<major>.<minor>, not $GITHUB_REF." >&2; exit 1 ;;
           esac
           echo "Building $version ($channel)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -53,105 +52,20 @@ jobs:
 
   tests:
     name: Tests
-    if: github.event_name != 'pull_request'
+    needs: version
     permissions:
       contents: read
       pull-requests: write
     uses: ./.github/workflows/ci.yml
-
-  package:
-    name: Build ${{ matrix.platform }} installer
-    needs: version
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: linux, os: ubuntu-24.04, bundles: deb }
-          - { platform: macos, os: macos-15, bundles: app }
-          - { platform: windows, os: windows-2025, bundles: nsis }
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.21.0"
-      - name: Install Linux libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-      - name: Install packages
-        run: bun install --frozen-lockfile
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: &cargo-cache |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: &cargo-key release-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: release-${{ runner.os }}-
-      - name: Build
-        run: |
-          rm -rf target/release/bundle
-          cd apps/desktop
-          bunx tauri build --ci --config tauri.bundle.json --config "{\"version\":\"$VERSION\"}" --bundles ${{ matrix.bundles }} -- --locked
-          cd ../..
-          node apps/desktop/scripts/check-bundle.ts
-          test "$(target/release/speechify-effect --version | tr -d '\r')" = "speechify $VERSION"
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push'
-        with:
-          path: *cargo-cache
-          key: *cargo-key
-      - name: Collect the Linux installer
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p artifacts
-          cp target/release/bundle/deb/*.deb "artifacts/Speechify-Effect-$VERSION-linux-amd64.deb"
-      - name: Sign and collect the macOS installer
-        if: runner.os == 'macOS'
-        env:
-          MACOS_CERTIFICATE_P12: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_P12 || '' }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
-          REQUIRE_SIGNING: ${{ needs.version.outputs.channel != 'none' && '1' || '' }}
-        run: |
-          bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/"Speechify Effect.app" "$VERSION" artifacts
-          COPYFILE_DISABLE=1 tar -czf "artifacts/Speechify-Effect-$VERSION-mac-arm64.app.tar.gz" -C target/release/bundle/macos "Speechify Effect.app"
-          entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/"Speechify Effect.app"/Contents/MacOS/speechify-node 2>/dev/null)"
-          grep -q allow-jit <<<"$entitlements"
-          grep -q device.audio-input <<<"$entitlements"
-      - name: Load the native modules with the signed Node
-        if: runner.os == 'macOS'
-        run: |
-          cd "target/release/bundle/macos/Speechify Effect.app/Contents/Resources/sidecar"
-          ../../MacOS/speechify-node -e 'require("decibri"); require("uiohook-napi")'
-      - name: Collect the Windows installer
-        if: runner.os == 'Windows'
-        run: |
-          mkdir -p artifacts
-          cp target/release/bundle/nsis/*-setup.exe "artifacts/Speechify-Effect-$VERSION-windows-x64-installer.exe"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: installer-${{ matrix.platform }}
-          path: artifacts/*
-          if-no-files-found: error
-          retention-days: 7
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      signing_p12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      signing_password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
 
   publish:
     name: Publish ${{ needs.version.outputs.channel }} release
-    needs: [version, tests, package]
-    if: github.event_name != 'pull_request' && needs.version.outputs.channel != 'none'
+    needs: [version, tests]
     concurrency:
       group: publish-${{ needs.version.outputs.version }}
       cancel-in-progress: false
@@ -170,6 +84,8 @@ jobs:
           pattern: installer-*
           merge-multiple: true
           path: dist
+      - name: Require all three installers
+        run: ls dist/*.deb dist/*.dmg dist/*.app.tar.gz dist/*.exe
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: env.CHANNEL == 'nightly'
         continue-on-error: true
