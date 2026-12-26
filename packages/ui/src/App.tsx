@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { History } from "./pages/History.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Status } from "./pages/Status.tsx";
+import { Words } from "./pages/Words.tsx";
 import { useStatus } from "./useStatus.ts";
 
-const pages = ["Status", "History", "Settings"] as const;
+const pages = ["Status", "History", "Words", "Settings"] as const;
 type Page = (typeof pages)[number];
 
 const useVersion = () => {
@@ -39,6 +40,7 @@ export const App = () => {
       </nav>
       {page === "Status" && <Status status={status} dictationKey={key} handsFree={handsFree} />}
       {page === "History" && <History key={status.saved} />}
+      {page === "Words" && <Words terms={status.terms} />}
       {page === "Settings" && <Settings choices={status.settings} />}
       {version && <footer className="version">Speechify {version}</footer>}
     </main>

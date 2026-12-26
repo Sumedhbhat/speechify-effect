@@ -1,4 +1,7 @@
 import {
+  addTerm,
+  changeSettings,
+  changeVocabulary,
   type Command,
   type Event,
   historyShown,
@@ -7,8 +10,10 @@ import {
   MessageLine,
   nothingRemembered,
   remember,
+  removeTerm,
   type SettingsChanges,
   snapshot,
+  type Term,
 } from "@speechify/core";
 import { Effect, Queue, Ref, Schema, Semaphore, Stdio, Stream } from "effect";
 
@@ -34,13 +39,24 @@ export const makeBridge = Effect.gen(function* () {
   const answer = (id: string) => (error?: { readonly message: string }) =>
     send(error ? { _tag: "Answer", id, error: error.message } : { _tag: "Answer", id });
 
-  const changeSettings = (id: string, changes: SettingsChanges) =>
+  const withLibrary = Effect.provideService(Library, library);
+
+  const editSettings = (id: string, changes: SettingsChanges) =>
     Effect.gen(function* () {
-      const settings = { ...(yield* library.settings), ...changes };
-      yield* library.setSettings(settings);
+      const settings = yield* changeSettings(changes);
       yield* report({ _tag: "SettingsChanged", settings });
       yield* answer(id)();
-    }).pipe(Effect.catch(answer(id)));
+    }).pipe(withLibrary, Effect.catch(answer(id)));
+
+  const editVocabulary = (
+    id: string,
+    change: (terms: ReadonlyArray<Term>) => ReadonlyArray<Term>,
+  ) =>
+    Effect.gen(function* () {
+      const terms = yield* changeVocabulary(change);
+      yield* report({ _tag: "VocabularyChanged", terms });
+      yield* answer(id)();
+    }).pipe(withLibrary, Effect.catch(answer(id)));
 
   const handle = (command: Command) => {
     switch (command._tag) {
@@ -55,13 +71,18 @@ export const makeBridge = Effect.gen(function* () {
           Effect.catch(answer(command.id)),
         );
       case "ChangeSettings":
-        return changeSettings(command.id, command.changes);
+        return editSettings(command.id, command.changes);
+      case "AddTerm":
+        return editVocabulary(command.id, (terms) => addTerm(terms, command.term));
+      case "RemoveTerm":
+        return editVocabulary(command.id, (terms) => removeTerm(terms, command.written));
     }
   };
 
-  const announceSettings = Effect.flatMap(library.settings, (settings) =>
-    report({ _tag: "SettingsChanged", settings }),
-  );
+  const announceLibrary = Effect.gen(function* () {
+    yield* report({ _tag: "SettingsChanged", settings: yield* library.settings });
+    yield* report({ _tag: "VocabularyChanged", terms: yield* library.vocabulary });
+  });
 
-  return { report, handle, announceSettings };
+  return { report, handle, announceLibrary };
 });

@@ -1,7 +1,7 @@
 import { Deferred, Effect, Fiber, Option, type Semaphore, Stream } from "effect";
-import { TextPipeline } from "./cleanup/pipeline.ts";
 import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
+import { type TextChoices, TextPipeline } from "./text/pipeline.ts";
 import { fullText } from "./transcript.ts";
 
 export type Ending = "finish" | "cancel";
@@ -9,7 +9,7 @@ export type Ending = "finish" | "cancel";
 export interface Press {
   readonly released: Deferred.Deferred<Ending>;
   readonly pasting: Semaphore.Semaphore;
-  readonly cleanup: boolean;
+  readonly choices: TextChoices;
 }
 
 const listen = (recording: Recording) =>
@@ -28,7 +28,7 @@ const deliver = (heard: string, press: Press) =>
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
-    const text = press.cleanup ? yield* pipeline.clean(heard) : heard;
+    const text = yield* pipeline.clean(heard, press.choices);
     yield* feedback.report({ _tag: "Finished", text });
     if (text !== "") yield* press.pasting.withPermits(1)(paste.paste(text));
   });

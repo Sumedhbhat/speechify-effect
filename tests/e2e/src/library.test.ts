@@ -1,8 +1,15 @@
-import { defaultSettings, entryFor, type Event, Library, makeRemembering } from "@speechify/core";
+import {
+  changeVocabulary,
+  defaultSettings,
+  entryFor,
+  type Event,
+  Library,
+  makeRemembering,
+} from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
 import { Effect, Queue, type Scope } from "effect";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -75,4 +82,72 @@ test("a damaged history line loses only itself", async () => {
     history.map((entry) => entry.text),
     ["After the crash.", "Before the crash."],
   );
+});
+
+const savedVocabulary = Effect.gen(function* () {
+  const library = yield* Library;
+  return yield* library.vocabulary;
+});
+
+const term = (written: string, heard: ReadonlyArray<string> = []) => ({ written, heard });
+
+test("your words are saved with the latest entry winning", async () => {
+  const dir = freshDir();
+  const saved = await inLibrary(
+    dir,
+    changeVocabulary(() => [
+      term("Priya", ["pria", "pre ya"]),
+      term("iOS"),
+      term(" ", ["nothing"]),
+      term("Pria"),
+      term("Priya", ["pree", "Pree"]),
+      term("IOS"),
+      term("iPhone"),
+      term("Apple", ["iphone"]),
+    ]),
+  );
+  const expected = [
+    term("Pria"),
+    term("Priya", ["pre ya", "pree"]),
+    term("IOS"),
+    term("Apple", ["iphone"]),
+  ];
+  assert.deepEqual(saved, expected);
+  const reopened = await inLibrary(dir, savedVocabulary);
+  assert.deepEqual(reopened, expected);
+});
+
+test("a damaged word list is kept aside", async () => {
+  const dir = freshDir();
+  writeFileSync(join(dir, "vocabulary.json"), '[{"written": ');
+  const reopened = await inLibrary(dir, savedVocabulary);
+  assert.deepEqual(reopened, []);
+  assert.ok(existsSync(join(dir, "vocabulary.damaged.json")));
+});
+
+test("a word list from an older version loads, and a damaged one that can't be moved keeps the settings", async () => {
+  const older = freshDir();
+  writeFileSync(
+    join(older, "vocabulary.json"),
+    JSON.stringify([{ written: "iPhone" }, { written: "Priya", heard: ["pria"] }]),
+  );
+  assert.deepEqual(await inLibrary(older, savedVocabulary), [
+    term("iPhone"),
+    term("Priya", ["pria"]),
+  ]);
+  const stuck = freshDir();
+  writeFileSync(
+    join(stuck, "settings.json"),
+    JSON.stringify({ ...defaultSettings, cleanup: false }),
+  );
+  writeFileSync(join(stuck, "vocabulary.json"), "[{");
+  mkdirSync(join(stuck, "vocabulary.damaged.json"));
+  const reopened = await inLibrary(
+    stuck,
+    Effect.gen(function* () {
+      const library = yield* Library;
+      return { settings: yield* library.settings, terms: yield* library.vocabulary };
+    }),
+  );
+  assert.deepEqual(reopened, { settings: { ...defaultSettings, cleanup: false }, terms: [] });
 });

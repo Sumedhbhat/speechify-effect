@@ -1,4 +1,4 @@
-import type { Event, Settings, Transcript } from "@speechify/core";
+import type { Event, Settings, Term, Transcript } from "@speechify/core";
 
 export type Phase = "starting" | "downloading" | "loading" | "ready" | "listening" | "failed";
 
@@ -9,6 +9,7 @@ export interface Status {
   readonly last?: string;
   readonly error?: string;
   readonly settings?: Settings;
+  readonly terms?: ReadonlyArray<Term>;
   readonly saved: number;
 }
 
@@ -19,6 +20,7 @@ const settledPhases: ReadonlyArray<Phase> = ["ready", "listening"];
 export const next = (status: Status, event: Event): Status => {
   const { live: _live, error: _error, ...rest } = status;
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
+  if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
   if (event._tag === "HistorySaved") return { ...status, saved: status.saved + 1 };
   switch (event._tag) {
     case "Downloading": {

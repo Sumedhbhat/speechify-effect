@@ -1,4 +1,4 @@
-import type { Command, Entry, Message, SettingsChanges } from "@speechify/core";
+import type { Command, Entry, Message, SettingsChanges, Term } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { decodeLine, encodeLine, lineEvent } from "./sidecar.ts";
@@ -49,10 +49,14 @@ export const loadHistory = () =>
     "the history",
   );
 
+const answered = (message: Message) =>
+  message._tag === "Answer" ? (failure(message) ?? { value: undefined }) : undefined;
+
 export const changeSettings = (changes: SettingsChanges) =>
-  ask<void>(
-    (id) => ({ _tag: "ChangeSettings", id, changes }),
-    (message) =>
-      message._tag === "Answer" ? (failure(message) ?? { value: undefined }) : undefined,
-    "saving settings",
-  );
+  ask<void>((id) => ({ _tag: "ChangeSettings", id, changes }), answered, "saving settings");
+
+export const addTerm = (term: Term) =>
+  ask<void>((id) => ({ _tag: "AddTerm", id, term }), answered, "saving the word");
+
+export const removeTerm = (written: string) =>
+  ask<void>((id) => ({ _tag: "RemoveTerm", id, written }), answered, "removing the word");

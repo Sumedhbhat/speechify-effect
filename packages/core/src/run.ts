@@ -21,9 +21,10 @@ export const run = Effect.gen(function* () {
 
   const start = Effect.gen(function* () {
     const { cleanup } = yield* library.settings;
+    const terms = yield* library.vocabulary;
     const released = yield* Deferred.make<Ending>();
     yield* Ref.set(active, Option.some(released));
-    yield* dictate({ released, pasting, cleanup }).pipe(
+    yield* dictate({ released, pasting, choices: { cleanup, terms } }).pipe(
       Effect.catch((error) =>
         Effect.andThen(
           forget(released),

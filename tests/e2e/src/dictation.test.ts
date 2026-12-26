@@ -1,4 +1,11 @@
-import { defaultSettings, Library, run, type Settings, TextPipeline } from "@speechify/core";
+import {
+  defaultSettings,
+  Library,
+  run,
+  type Settings,
+  type Term,
+  TextPipeline,
+} from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Context, Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
@@ -99,17 +106,27 @@ test("a second press while the first is still finishing is not lost", async () =
   );
 });
 
-const withSettings = (changes: Partial<Settings>, scenario: Effect.Effect<void, unknown>) =>
+const withSettings = (
+  changes: Partial<Settings>,
+  scenario: Effect.Effect<void, unknown>,
+  terms: ReadonlyArray<Term> = [],
+) =>
   Effect.gen(function* () {
     yield* library.setSettings({ ...defaultSettings, ...changes });
+    yield* library.setVocabulary(terms);
     yield* scenario;
-  }).pipe(Effect.ensuring(Effect.orDie(library.setSettings(defaultSettings))));
+  }).pipe(
+    Effect.ensuring(
+      Effect.orDie(Effect.andThen(library.setSettings(defaultSettings), library.setVocabulary([]))),
+    ),
+  );
 
 const pastesClip = (clip: Clip) =>
   Effect.gen(function* () {
     yield* replay.waitFor("Finished");
     const pasted = yield* replay.nextPaste;
     assert.ok(errorRate(clip.transcript, pasted) <= mostWordsWrong, `pasted: ${pasted}`);
+    return pasted;
   });
 
 test("a double tap with the chosen key keeps listening until the next tap of that key", async () => {
@@ -134,13 +151,14 @@ test("a double tap with the chosen key keeps listening until the next tap of tha
   );
 });
 
-test("a tap followed by an ordinary hold ends when the key is released", async () => {
+test("a tap followed by an ordinary hold ends when the key is released, with your words", async () => {
   const [, clip] = clips;
   assert.ok(clip);
-  await perform(
-    withSettings(
-      { handsFree: true },
-      Effect.andThen(replay.tapThenHold(clip, "RightShift"), pastesClip(clip)),
-    ),
-  );
+  const understand = { written: "UNDERSTAND", heard: ["understand"] };
+  const scenario = Effect.gen(function* () {
+    yield* replay.tapThenHold(clip, "RightShift");
+    const pasted = yield* pastesClip(clip);
+    assert.ok(pasted.includes("UNDERSTAND"), `your words apply: ${pasted}`);
+  });
+  await perform(withSettings({ handsFree: true }, scenario, [understand]));
 });

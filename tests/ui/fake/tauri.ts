@@ -1,4 +1,13 @@
-import { defaultSettings, type Entry, type Message, type Settings } from "@speechify/core";
+import {
+  addTerm,
+  defaultSettings,
+  type Entry,
+  type Event,
+  type Message,
+  removeTerm,
+  type Settings,
+  type Term,
+} from "@speechify/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
@@ -13,6 +22,7 @@ declare global {
     speechifyBarRequests: Array<boolean>;
     speechifyHistory: Array<Entry>;
     speechifySavedSettings: Array<Settings>;
+    speechifyVocabulary: ReadonlyArray<Term>;
   }
 }
 
@@ -35,17 +45,31 @@ const answerReplay = async (id: string) => {
 };
 
 let currentSettings: Settings = defaultSettings;
+let nextSeq = 1_000;
+const saveMillis = 150;
+const refusedWord = "Refused";
+let saving = Promise.resolve();
+
+const announce = async (id: string, event: Event) => {
+  await say({ _tag: "Numbered", seq: ++nextSeq, event });
+  await say({ _tag: "Answer", id });
+};
 
 const saveChanges = async (id: string, changes: Partial<Settings>) => {
   currentSettings = { ...currentSettings, ...changes };
   window.speechifySavedSettings.push(currentSettings);
-  const seq = 1_000 + window.speechifySavedSettings.length;
-  await say({
-    _tag: "Numbered",
-    seq,
-    event: { _tag: "SettingsChanged", settings: currentSettings },
+  await announce(id, { _tag: "SettingsChanged", settings: currentSettings });
+};
+
+const editVocabulary = (
+  id: string,
+  change: (terms: ReadonlyArray<Term>) => ReadonlyArray<Term>,
+) => {
+  saving = saving.then(async () => {
+    await new Promise((resolve) => setTimeout(resolve, saveMillis));
+    window.speechifyVocabulary = change(window.speechifyVocabulary);
+    await announce(id, { _tag: "VocabularyChanged", terms: window.speechifyVocabulary });
   });
-  await say({ _tag: "Answer", id });
 };
 
 mockWindows(window.speechifyWindow ?? "main");
@@ -62,6 +86,12 @@ mockIPC(
     if (sent._tag === "History")
       void say({ _tag: "History", id: sent.id, entries: window.speechifyHistory });
     if (sent._tag === "ChangeSettings") void saveChanges(sent.id, sent.changes);
+    if (sent._tag === "AddTerm" && sent.term.written === refusedWord) {
+      void say({ _tag: "Answer", id: sent.id, error: "disk full" });
+    } else if (sent._tag === "AddTerm")
+      editVocabulary(sent.id, (terms) => addTerm(terms, sent.term));
+    if (sent._tag === "RemoveTerm")
+      editVocabulary(sent.id, (terms) => removeTerm(terms, sent.written));
   },
   { shouldMockEvents: true },
 );
