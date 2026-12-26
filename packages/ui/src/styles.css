@@ -1,6 +1,6 @@
 :root {
   --ink: #1d1b16;
-  --muted: #77705f;
+  --muted: #635c4d;
   --paper: #f6f1e6;
   --accent: #c8553d;
   --danger: #a4161a;
@@ -76,4 +76,84 @@ progress {
 .version {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.app {
+  align-content: start;
+}
+
+nav {
+  display: flex;
+  gap: 0.25rem;
+}
+
+nav button {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+nav button[aria-current="page"] {
+  border-color: var(--muted);
+  color: var(--ink);
+}
+
+.page {
+  display: grid;
+  gap: 1rem;
+}
+
+.tile {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  border-radius: 0.6rem;
+}
+
+.tile-value {
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.tile-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.history {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.history p {
+  margin: 0.2rem 0 0;
+}
+
+.switch {
+  display: flex;
+  gap: 0.75rem;
+  align-items: start;
+  cursor: pointer;
+}
+
+.switch span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.switch small {
+  color: var(--muted);
 }

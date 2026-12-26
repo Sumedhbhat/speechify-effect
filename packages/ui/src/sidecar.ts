@@ -10,12 +10,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Schema } from "effect";
 
-const lineEvent = "sidecar://line";
+export const lineEvent = "sidecar://line";
 const exitEvent = "sidecar://exit";
 const replayDeadlineMillis = 5_000;
 
-const decodeLine = Schema.decodeUnknownOption(MessageLine);
-const encodeLine = Schema.encodeSync(CommandLine);
+export const decodeLine = Schema.decodeUnknownOption(MessageLine);
+export const encodeLine = Schema.encodeSync(CommandLine);
 
 const send = (command: Command) => invoke<void>("send", { line: encodeLine(command) });
 
@@ -29,6 +29,7 @@ const catchUp = (id: string, onEvent: (event: Event) => void, onCaughtUp: () => 
   let after: number | undefined;
   const early: Array<Message> = [];
   const receive = (message: Message): void => {
+    if (message._tag === "History" || message._tag === "Answer") return;
     if (message._tag === "Snapshot") {
       if (message.id !== id || after !== undefined) return;
       message.events.forEach(onEvent);

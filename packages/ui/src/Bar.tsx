@@ -17,7 +17,7 @@ const useBarWindow = (dictating: boolean) => {
 export const Bar = () => {
   const { status, connected } = useStatus();
   const live = status.live;
-  useBarWindow(live !== undefined);
+  useBarWindow(live !== undefined && status.settings?.bar !== false);
   const tentative = tail(live?.tentative ?? "", visibleCharacters);
   const committed = tail(live?.committed ?? "", visibleCharacters - tentative.length);
 

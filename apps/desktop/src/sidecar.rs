@@ -16,9 +16,11 @@ pub struct Sidecar {
 }
 
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
-    let models = app.path().app_data_dir()?.join("models");
+    let data = app.path().app_data_dir()?;
+    let models = data.join("models");
     let mut child = command(app)?
         .env("SPEECHIFY_MODELS", models)
+        .env("SPEECHIFY_DATA", data)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

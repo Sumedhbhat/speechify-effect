@@ -15,8 +15,10 @@ const deadlineMillis = 15_000;
 
 const startSidecar = (): ChildProcessWithoutNullStreams => {
   const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = process.env;
-  const models = mkdtempSync(join(tmpdir(), "speechify-sidecar-"));
-  return spawn(process.execPath, [program], { env: { ...env, SPEECHIFY_MODELS: models } });
+  const data = mkdtempSync(join(tmpdir(), "speechify-sidecar-"));
+  return spawn(process.execPath, [program], {
+    env: { ...env, SPEECHIFY_DATA: data, SPEECHIFY_MODELS: join(data, "models") },
+  });
 };
 
 const readAllLines = async (

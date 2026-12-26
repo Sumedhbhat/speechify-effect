@@ -10,6 +10,7 @@ export interface Press {
   readonly pressedAt: number;
   readonly released: Deferred.Deferred<number>;
   readonly pasting: Semaphore.Semaphore;
+  readonly cleanup: boolean;
 }
 
 const listen = (recording: Recording) =>
@@ -28,7 +29,7 @@ const deliver = (heard: string, press: Press) =>
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
-    const text = yield* pipeline.clean(heard);
+    const text = press.cleanup ? yield* pipeline.clean(heard) : heard;
     yield* feedback.report({ _tag: "Finished", text });
     if (text !== "") yield* press.pasting.withPermits(1)(paste.paste(text));
   });

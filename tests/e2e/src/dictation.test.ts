@@ -1,7 +1,11 @@
 import { run, TextPipeline } from "@speechify/core";
+import { LibraryIn } from "@speechify/os/library";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { type Clip, clips } from "./clips.ts";
 import { modelPath } from "./model.ts";
@@ -23,8 +27,11 @@ before(async () => {
   const model = await runtime.runPromise(modelPath);
   replay = await runtime.runPromise(makeReplay);
   scope = await runtime.runPromise(Scope.make());
+  const library = LibraryIn(mkdtempSync(join(tmpdir(), "speechify-dictation-")));
   const program = run.pipe(
-    Effect.provide(Layer.mergeAll(replay.platform, TranscribeCpp.layer(model), TextPipeline.rules)),
+    Effect.provide(
+      Layer.mergeAll(replay.platform, TranscribeCpp.layer(model), TextPipeline.rules, library),
+    ),
   );
   await runtime.runPromise(Effect.forkIn(program, scope));
   await perform(replay.waitFor("Ready"));

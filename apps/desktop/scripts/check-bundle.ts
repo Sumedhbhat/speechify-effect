@@ -17,9 +17,10 @@ const loadNativeModules = `
 
 const replay = () => {
   const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = process.env;
+  const data = mkdtempSync(join(tmpdir(), "speechify-check-"));
   const run = spawnSync(node, ["main.mjs"], {
     cwd: sidecar,
-    env: { ...env, SPEECHIFY_MODELS: mkdtempSync(join(tmpdir(), "speechify-check-")) },
+    env: { ...env, SPEECHIFY_DATA: data, SPEECHIFY_MODELS: join(data, "models") },
     input: `${JSON.stringify({ _tag: "Replay", id: "check" })}\n`,
     encoding: "utf8",
     timeout: 30_000,
