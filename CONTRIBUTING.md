@@ -94,7 +94,7 @@ bun run coverage   # the report is in .build/coverage/report
 
 CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
 
-GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job either never got a runner or is the coverage gate failing only its "Require passing tests on every platform" step, it retries the failed jobs once. A job that ran and failed is never retried. A newer push to a pull request cancels its older CI and release runs, which frees their runners; pushes to `main` and `release/**` are never cancelled.
+GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job never got a runner, it retries the failed jobs once. A job that ran and failed is never retried. A newer push to a pull request cancels its older CI and release runs, which frees their runners; pushes to `main` and `release/**` are never cancelled.
 
 ### Mutation testing
 

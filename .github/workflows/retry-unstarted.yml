@@ -29,5 +29,4 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          UPSTREAM_CHECK_STEPS: Require passing tests on every platform
         run: bash .github/scripts/rerun-unacquired.sh "$REPO" "$RUN_ID" "$ATTEMPT"
