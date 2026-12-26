@@ -1,0 +1,36 @@
+name: Test on macOS
+description: Checks the shell and runs the dictation tests with the speaker looped back to a virtual microphone. Bun, Node, the packages and the speech model must already be installed.
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Rust toolchain
+      shell: bash
+      run: rustup show active-toolchain || rustup toolchain install
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          target/debug
+        key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-
+    - name: Typecheck and lint the shell
+      shell: bash
+      run: bunx nx run-many -t typecheck lint
+    - name: Loop the speaker back to a virtual microphone
+      shell: bash
+      run: |
+        brew install blackhole-2ch switchaudio-osx
+        sudo killall coreaudiod
+        for attempt in {1..20}; do
+          if SwitchAudioSource -a | grep -q "BlackHole 2ch"; then break; fi
+          sleep 1
+        done
+        SwitchAudioSource -a
+        SwitchAudioSource -t output -s "BlackHole 2ch"
+        SwitchAudioSource -t input -s "BlackHole 2ch"
+    - name: Test dictation and the shell
+      shell: bash
+      run: bunx nx run-many -t test -p @speechify/e2e @speechify/desktop --output-style=stream
+      env:
+        SPEECHIFY_TEST_CABLE: "1"
