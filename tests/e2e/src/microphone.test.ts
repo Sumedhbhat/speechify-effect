@@ -2,7 +2,7 @@ import { Microphone, Recognizer, sampleRate } from "@speechify/core";
 import { MicrophoneLive } from "@speechify/os/microphone";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Speaker } from "decibri";
-import { Effect, Fiber, Layer, Option, Stream } from "effect";
+import { Effect, Fiber, Layer, Stream } from "effect";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Clip, clips, errorRate, modelPath, samples } from "@speechify/harness";
@@ -31,12 +31,14 @@ const dictateAloud = (clip: Clip) =>
     const microphone = yield* Microphone;
     const recognizer = yield* Recognizer;
     const recording = yield* microphone.open;
+    const reserved = yield* recognizer.reserve;
+    const streaming = yield* reserved.stream;
     const listening = yield* Effect.forkScoped(
-      recognizer.transcribe(recording.audio).pipe(Stream.runLast),
+      recording.audio.pipe(Stream.runForEach(streaming.feed), Effect.andThen(streaming.finish)),
     );
     yield* speakAloud(clip);
     yield* recording.stop;
-    const heard = Option.getOrThrow(yield* Fiber.join(listening));
+    const heard = yield* Fiber.join(listening);
     return heard.committed + heard.tentative;
   }).pipe(Effect.scoped);
 

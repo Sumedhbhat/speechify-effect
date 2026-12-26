@@ -27,6 +27,7 @@ const pastesClip = async (clip: Clip) => {
   await app.waitFor("Finished");
   const pasted = await app.nextPaste();
   assert.ok(errorRate(clip.transcript, pasted) <= mostWordsWrong, `pasted: ${pasted}`);
+  await app.waitFor("Timed");
   return pasted;
 };
 
@@ -139,7 +140,6 @@ test("a tap followed by an ordinary hold ends on release, with your words and th
     const pasted = await pastesClip(clip);
     assert.ok(pasted.includes("UNDERSTAND"), `your words apply: ${pasted}`);
     assert.equal(pasted, pasted.toUpperCase(), "the model's answer is pasted");
-    await app.waitFor("Timed");
     assert.ok(
       shouting.requests.some((request) => request.path === "/api/generate"),
       "the model is woken on the press",

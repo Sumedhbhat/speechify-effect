@@ -17,8 +17,13 @@ const settingsFile = "settings.json";
 const historyFile = "history.jsonl";
 const vocabularyFile = "vocabulary.json";
 
-const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry));
-const encodeEntry = Schema.encodeSync(Schema.fromJsonString(Entry));
+const Saved = Schema.Struct({ ...Entry.fields, recording: Schema.optionalKey(Schema.String) });
+
+const decodeSaved = Schema.decodeUnknownOption(Schema.fromJsonString(Saved));
+const encodeSaved = Schema.encodeSync(Schema.fromJsonString(Saved));
+
+const savedIn = (lines: string) =>
+  lines.split("\n").flatMap((line) => Option.toArray(decodeSaved(line)));
 
 const attempt = <A>(what: string, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -90,17 +95,23 @@ export const LibraryIn = (dir: string) =>
           writeWhole(join(dir, settingsFile), JSON.stringify(next, null, 2)).pipe(
             Effect.andThen(Ref.set(settings, next)),
           ),
-        record: (entry: Entry) =>
+        record: (entry: Entry, recording?: string) =>
           attempt("saving the dictation", () =>
-            appendLine(join(dir, historyFile), encodeEntry(entry)),
+            appendLine(
+              join(dir, historyFile),
+              encodeSaved(recording === undefined ? entry : { ...entry, recording }),
+            ),
+          ),
+        hasRecorded: (recording: string) =>
+          Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
+            savedIn(lines).some((saved) => saved.recording === recording),
           ),
         history: (newest: number) =>
           Effect.map(readOrEmpty(join(dir, historyFile)), (lines) =>
-            lines
-              .split("\n")
-              .flatMap((line) => Option.toArray(decodeEntry(line)))
+            savedIn(lines)
               .toReversed()
-              .slice(0, newest),
+              .slice(0, newest)
+              .map(({ text, at, words }) => ({ text, at, words })),
           ),
         vocabulary: Ref.get(vocabulary),
         setVocabulary: (terms: ReadonlyArray<Term>) => {

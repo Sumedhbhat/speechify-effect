@@ -25,7 +25,7 @@ import {
 } from "effect";
 import { type Clip, samples } from "./clips.ts";
 import { seededData } from "./data.ts";
-import { makeMachine, type MachineOptions, sharedRecognizer } from "./machine.ts";
+import { makeMachine, type MachineOptions, type Sound, sharedRecognizer } from "./machine.ts";
 
 const decodeLine = Schema.decodeUnknownSync(MessageLine);
 const encodeLine = Schema.encodeSync(CommandLine);
@@ -40,6 +40,15 @@ export interface AppOptions extends MachineOptions {
 }
 
 const recognizer = () => Layer.effect(Recognizer, sharedRecognizer);
+
+const unfinishedIn = (data: string) =>
+  import("@speechify/os/unfinished").then(
+    ({ UnfinishedIn }) => UnfinishedIn(data),
+    () => Layer.empty,
+  );
+
+const audioOf = (spoken: Clip | Float32Array) =>
+  spoken instanceof Float32Array ? spoken : samples(spoken);
 
 type Listener = (line: string) => void;
 
@@ -72,6 +81,7 @@ export const startApp = async (options: AppOptions = {}) => {
     const message = decodeLine(line);
     messages.push(message);
     if (message._tag === "Numbered") Queue.offerUnsafe(events, message.event);
+    if (message._tag === "Numbered" && message.event._tag === "Heard") machine.heardOnce();
     listeners.forEach((listener) => listener(line));
   };
 
@@ -81,7 +91,7 @@ export const startApp = async (options: AppOptions = {}) => {
   });
   const program = serve(machine.layer, recognizer).pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(stdio, LibraryIn(data))),
+    Effect.provide(Layer.mergeAll(stdio, LibraryIn(data), await unfinishedIn(data))),
     Effect.ensuring(Deferred.succeed(exited, undefined)),
   );
   const fiber = Effect.runFork(Effect.orDie(program));
@@ -151,13 +161,26 @@ export const startApp = async (options: AppOptions = {}) => {
     await key("up", which, quick);
   };
 
-  const hold = async (clip: Clip, which: Key = "RightShift", heldFor = apart) => {
-    const played = await perform(machine.play(samples(clip)));
+  const hold = async (spoken: Clip | Float32Array, which: Key = "RightShift", heldFor = apart) => {
+    const played = await perform(machine.play(audioOf(spoken)));
     await key("down", which, apart);
     await perform(Deferred.await(played));
     const heard = await perform(Queue.clear(events));
     await key("up", which, heldFor);
     return heard;
+  };
+
+  const press = async (
+    spoken: Clip | Float32Array,
+    which: Key = "RightShift",
+    sound: Sound = {},
+  ) => {
+    const played = await perform(machine.play(audioOf(spoken), sound));
+    await key("down", which, apart);
+    return {
+      played: Effect.runPromise(Deferred.await(played)),
+      release: () => key("up", which, apart),
+    };
   };
 
   let closing: Promise<void> | undefined;
@@ -210,16 +233,21 @@ export const startApp = async (options: AppOptions = {}) => {
       await perform(Deferred.await(played));
       await key("up", which, apart);
     },
-    pressAndHold: async (clip: Clip, which: Key = "RightShift") => {
-      const played = await perform(machine.play(samples(clip)));
-      await key("down", which, apart);
-      await perform(Deferred.await(played));
-      return () => key("up", which, apart);
+    press,
+    pressAndHold: async (
+      spoken: Clip | Float32Array,
+      which: Key = "RightShift",
+      sound: Sound = {},
+    ) => {
+      const { played, release } = await press(spoken, which, sound);
+      await played;
+      return release;
     },
     failMicrophone: (message: string) => perform(machine.failMicrophone(message)),
     failPastes: (message: string | undefined) => perform(machine.failPastes(message)),
     nextPaste: () => perform(machine.nextPaste),
     pastesSoFar: () => perform(machine.pastesSoFar),
+    closedWithKeyDown: () => perform(machine.closedWithKeyDown),
     finishDownload: () => perform(machine.finishDownload),
     close,
   };

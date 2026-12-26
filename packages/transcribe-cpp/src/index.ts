@@ -1,6 +1,6 @@
 import { describe, Recognizer, RecognizerError, type Transcript } from "@speechify/core";
-import { Effect, Layer, Semaphore, Stream } from "effect";
-import { type Session, TranscribeModel } from "transcribe-cpp";
+import { Effect, Layer, Semaphore } from "effect";
+import { type Session, type Stream, TranscribeModel } from "transcribe-cpp";
 
 const fail = (operation: string) => (cause: unknown) =>
   new RecognizerError({ message: `${operation}: ${describe(cause)}` });
@@ -20,27 +20,35 @@ const loadSession = (modelPath: string) =>
     );
   });
 
-const transcribeWith =
-  (session: Session, oneAtATime: Semaphore.Semaphore) =>
-  <E>(audio: Stream.Stream<Float32Array, E>) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        yield* Effect.acquireRelease(oneAtATime.take(1), () => oneAtATime.release(1));
-        const stream = yield* Effect.acquireRelease(
-          attempt("opening a stream", () => session.stream({ commitPolicy: "stable_prefix" })),
-          (opened) => Effect.sync(() => opened.reset()),
-        );
-        const textNow = (): Transcript => ({
-          committed: stream.text.committed,
-          tentative: stream.text.tentative,
-        });
-        const updates = audio.pipe(
-          Stream.mapEffect((chunk) => attempt("feeding audio", () => stream.feed(chunk))),
-        );
-        const final = Stream.fromEffect(attempt("finishing", () => stream.finalize()));
-        return Stream.concat(updates, final).pipe(Stream.map(textNow));
-      }),
-    );
+const textOf = (stream: Stream): Transcript => ({
+  committed: stream.text.committed,
+  tentative: stream.text.tentative,
+});
+
+const streamWith = (session: Session) =>
+  Effect.map(
+    Effect.acquireRelease(
+      attempt("opening a stream", () => session.stream({ commitPolicy: "stable_prefix" })),
+      (opened) => Effect.sync(() => opened.reset()),
+    ),
+    (stream) => ({
+      feed: (audio: Float32Array) =>
+        Effect.map(
+          attempt("feeding audio", () => stream.feed(audio)),
+          () => textOf(stream),
+        ),
+      finish: Effect.map(
+        attempt("finishing", () => stream.finalize()),
+        () => textOf(stream),
+      ),
+    }),
+  );
+
+const transcribeWith = (session: Session) => (audio: Float32Array) =>
+  Effect.map(
+    attempt("transcribing", () => session.run(audio)),
+    (result) => result.text.trim(),
+  );
 
 export const layer = (modelPath: string) =>
   Layer.effect(
@@ -48,6 +56,9 @@ export const layer = (modelPath: string) =>
     Effect.gen(function* () {
       const session = yield* loadSession(modelPath);
       const oneAtATime = yield* Semaphore.make(1);
-      return { transcribe: transcribeWith(session, oneAtATime) };
+      const reserved = { stream: streamWith(session), transcribe: transcribeWith(session) };
+      return {
+        reserve: Effect.as(oneAtATime.takeScoped(1), reserved),
+      };
     }),
   );

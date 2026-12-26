@@ -25,8 +25,16 @@ import {
 import { modelPath } from "./model.ts";
 
 const chunkSamples = 2_560;
+const chunkMillis = chunkSamples / 16;
 
-interface Playing {
+export type Pace = "live" | "flood" | "lockstep";
+
+export interface Sound {
+  readonly pace?: Pace;
+  readonly lost?: string;
+}
+
+interface Playing extends Sound {
   readonly audio: Float32Array;
   readonly played: Deferred.Deferred<void>;
 }
@@ -40,10 +48,49 @@ const chunks = (audio: Float32Array) =>
     audio.subarray(i * chunkSamples, (i + 1) * chunkSamples),
   );
 
-const recordingOf = ({ audio, played }: Playing, stopped: Deferred.Deferred<void>) =>
-  Stream.fromIterable(chunks(audio)).pipe(
+const lockstep = (audio: Float32Array, heard: Queue.Queue<void>) =>
+  Stream.unwrap(
+    Effect.as(
+      Queue.clear(heard),
+      Stream.fromIterable(chunks(audio).entries()).pipe(
+        Stream.mapEffect(([index, chunk]) =>
+          index === 0 ? Effect.succeed(chunk) : Effect.as(Queue.take(heard), chunk),
+        ),
+      ),
+    ),
+  );
+
+const paced = (audio: Float32Array, pace: Pace, heard: Queue.Queue<void>) =>
+  pace === "lockstep"
+    ? lockstep(audio, heard)
+    : pace === "flood"
+      ? Stream.fromIterable(chunks(audio))
+      : Stream.unwrap(
+          Effect.sync(() => {
+            const began = performance.now();
+            return Stream.fromIterable(chunks(audio).entries()).pipe(
+              Stream.mapEffect(([index, chunk]) =>
+                Effect.as(
+                  Effect.sleep(Math.max(0, began + (index + 1) * chunkMillis - performance.now())),
+                  chunk,
+                ),
+              ),
+            );
+          }),
+        );
+
+const recordingOf = (
+  { audio, played, pace = "live", lost }: Playing,
+  stopped: Deferred.Deferred<void>,
+  heard: Queue.Queue<void>,
+) =>
+  paced(audio, pace, heard).pipe(
     Stream.concat(Stream.fromEffect(Deferred.succeed(played, undefined)).pipe(Stream.drain)),
-    Stream.concat(Stream.fromEffect(Deferred.await(stopped)).pipe(Stream.drain)),
+    Stream.concat(
+      lost === undefined
+        ? Stream.fromEffect(Deferred.await(stopped)).pipe(Stream.drain)
+        : Stream.fail(new PlatformError({ message: lost })),
+    ),
   );
 
 let recognizer: Promise<Recognizer["Service"]> | undefined;
@@ -90,6 +137,9 @@ export const makeMachine = (options: MachineOptions) =>
     const pastes = yield* Queue.unbounded<string>();
     const pasteFailure = yield* Ref.make(Option.none<string>());
     const clock = yield* Ref.make(0);
+    const keysDown = yield* Ref.make(new Set<Key>());
+    const heard = yield* Queue.unbounded<void>();
+    const closedWithKeyDown = yield* Ref.make(0);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
       : Option.none();
@@ -99,9 +149,14 @@ export const makeMachine = (options: MachineOptions) =>
         const turn = yield* Queue.take(turns);
         if ("failure" in turn) return yield* new PlatformError({ message: turn.failure });
         const stopped = yield* Deferred.make<void>();
+        const countIfKeyDown = Effect.flatMap(Ref.get(keysDown), (down) =>
+          down.size > 0 ? Ref.update(closedWithKeyDown, (count) => count + 1) : Effect.void,
+        );
         return {
-          audio: recordingOf(turn, stopped),
-          stop: Deferred.succeed(stopped, undefined).pipe(Effect.asVoid),
+          audio: recordingOf(turn, stopped, heard),
+          stop: Effect.flatMap(Deferred.succeed(stopped, undefined), (first) =>
+            first ? countIfKeyDown : Effect.void,
+          ),
         };
       }),
     });
@@ -128,14 +183,22 @@ export const makeMachine = (options: MachineOptions) =>
 
     const key = (phase: KeyEvent["phase"], which: Key, afterMillis: number) =>
       Ref.updateAndGet(clock, (now) => now + afterMillis).pipe(
+        Effect.tap(() =>
+          Ref.update(keysDown, (down) => {
+            const next = new Set(down);
+            if (phase === "down") next.add(which);
+            else next.delete(which);
+            return next;
+          }),
+        ),
         Effect.flatMap((at) => Queue.offer(keyEvents, { key: which, phase, at })),
         Effect.asVoid,
       );
 
-    const play = (audio: Float32Array) =>
+    const play = (audio: Float32Array, sound: Sound = {}) =>
       Effect.gen(function* () {
         const played = yield* Deferred.make<void>();
-        yield* Queue.offer(turns, { audio, played });
+        yield* Queue.offer(turns, { ...sound, audio, played });
         return played;
       });
 
@@ -148,6 +211,8 @@ export const makeMachine = (options: MachineOptions) =>
         Ref.set(pasteFailure, Option.fromNullishOr(message)),
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
+      closedWithKeyDown: Ref.get(closedWithKeyDown),
+      heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,
         onSome: (gate) => Deferred.succeed(gate, undefined).pipe(Effect.asVoid),

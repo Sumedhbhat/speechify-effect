@@ -54,7 +54,8 @@ export class Library extends Context.Service<
   {
     readonly settings: Effect.Effect<Settings>;
     readonly setSettings: (settings: Settings) => Effect.Effect<void, PlatformError>;
-    readonly record: (entry: Entry) => Effect.Effect<void, PlatformError>;
+    readonly record: (entry: Entry, recording?: string) => Effect.Effect<void, PlatformError>;
+    readonly hasRecorded: (recording: string) => Effect.Effect<boolean, PlatformError>;
     readonly history: (newest: number) => Effect.Effect<ReadonlyArray<Entry>, PlatformError>;
     readonly vocabulary: Effect.Effect<ReadonlyArray<Term>>;
     readonly setVocabulary: (terms: ReadonlyArray<Term>) => Effect.Effect<void, PlatformError>;
@@ -82,11 +83,18 @@ export const inMemoryLibrary = Layer.effect(
   Effect.gen(function* () {
     const settings = yield* Ref.make(defaultSettings);
     const entries = yield* Ref.make<ReadonlyArray<Entry>>([]);
+    const recordings = yield* Ref.make<ReadonlySet<string>>(new Set());
     const terms = yield* Ref.make<ReadonlyArray<Term>>([]);
     return {
       settings: Ref.get(settings),
       setSettings: (next: Settings) => Ref.set(settings, next),
-      record: (entry: Entry) => Ref.update(entries, (all) => [entry, ...all]),
+      record: (entry: Entry, recording?: string) =>
+        Effect.andThen(
+          Ref.update(entries, (all) => [entry, ...all]),
+          Ref.update(recordings, (all) => (recording ? new Set([...all, recording]) : all)),
+        ),
+      hasRecorded: (recording: string) =>
+        Effect.map(Ref.get(recordings), (all) => all.has(recording)),
       history: (newest: number) => Effect.map(Ref.get(entries), (all) => all.slice(0, newest)),
       vocabulary: Ref.get(terms),
       setVocabulary: (next: ReadonlyArray<Term>) => Ref.set(terms, resolveTerms(next)),
