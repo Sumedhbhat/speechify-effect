@@ -90,7 +90,8 @@ So training sees 129 of the 197 minutes in the training part. Each epoch spends 
 The error profile here is mostly vocabulary, and the speaker is typical, which is where published LoRA gains are smallest. One study found Parakeet LoRA made things worse without careful tuning. So LoRA is built as an option, gated on beating the free layers:
 
 - **The LoRA itself** (`lora.py`) is written out by hand rather than taken from PEFT. Parakeet has no PEFT recipe, and one implementation for both families means the code the smoke run proves is the code Parakeet uses. It wraps chosen `nn.Linear` layers with `W + (alpha/r)·B·A`, trains only A and B, and folds the product back into `W` when merging. After merging, the model is an ordinary checkpoint, which is all transcribe.cpp can load, because it has no runtime adapters.
-- **Whisper** (`train_whisper.py`) targets the attention and feed-forward projections of the encoder and decoder, with rank 8 and alpha 16 by default.
+- **Whisper** (`train_whisper.py`) targets the attention and feed-forward projections of the encoder and decoder, with rank 8 and alpha 16 by default. It runs `--epochs` passes (three by default) over the clips it trains on, unless `--steps` says otherwise, so a device with few clips gets few steps instead of a fixed count that would overfit them.
+- **Not enough to learn from.** `train` refuses to start when the clips hold less than 100 corrected words (`MINIMUM_WEIGHT` in `provenance.py`, counted as described below). That is about thirty error clips, which hold 3.5 on average here, and fewer gives the held-out check too little to tell a gain from noise. The message suggests training on the pooled clips of every device instead.
 - **Parakeet** (`train_parakeet.py`) targets the encoder's attention and feed-forward layers through NeMo, keeps BatchNorm in eval mode on every batch (a published Parakeet LoRA lost accuracy when its running statistics drifted), and uses lr 5e-5 for three epochs. Its settings are passed by name, so `--lr` and `--epochs` can't land in the wrong place. It stops early on the newest 10% of the training part, which it then leaves out of training; the test clips are never used to pick when to stop. It saves a merged `.nemo`.
 - **Export** (`gguf.py`) fetches transcribe.cpp's own converters at the tag the app pins (v0.5.2), converts the merged model to GGUF, and quantises it with `transcribe-quantize` when given its path.
 - **Gate before use.** Ship an adapter only if the held-out rate improves by at least one point over the stock model with the learned table, and a public-speech set gets no more than 0.3 points worse. Score the file the app will run: `gguf --check` transcribes the quantised GGUF when it makes one, and `--baseline` scores the stock GGUF at the same quantisation, on the same backend and clips, so the comparison is like for like. Q8_0 can score differently from F32. Scoring decodes greedily with a fixed seed, because transcribe.cpp's Whisper temperature fallback samples at random and moved the same file's score between 14.8% and 22.8% from run to run.
@@ -119,7 +120,26 @@ All the devices belong to one person, so federated learning, which exists to avo
 
 - **Datasets.** `export` writes `data/devices/<device>/clips.jsonl` and FLAC files named by the hash of their samples. A device writes only its own folder, so sync never sees two writers. Readers take the union of all folders, and the same recording from two devices counts once.
 - **Learned tables.** Each device writes `learned/<device>.json`, and the app merges every file it finds. Each entry is a last-writer-wins register keyed by the lower-cased heard phrase, ranked by (time, device name), and a removal is an entry marked `removed`. That makes the merge a CRDT: devices may sync in any order and still agree, and a rule one device stops trusting is removed everywhere once its newer removal arrives. An unchanged entry keeps its old time, so copying files back and forth changes nothing. `mergeLearned` in `packages/core/src/learned.ts` and `learned.merged` in the tool apply the same rule.
-- **Adapters.** If two devices train adapters for the same base model and recipe, `average` combines them weighted by clip count. It averages the products `ΔW = B·A`, not A and B separately: the product of averages is not the average of products, because each device's A and B live in their own basis. The result is factored again by SVD, at a rank that keeps it exact by default. It refuses adapters for different base models or recipes. Training once on the pooled dataset is still better, and the dataset sync makes that easy, so averaging is the fallback for when audio shouldn't leave a device.
+- **Adapters.** Training once on the pooled dataset is still better, and the dataset sync makes that easy, so averaging is the fallback for when audio shouldn't leave a device. Then each device runs `train --own-device`, which keeps only its own clips from the selection, and `average` combines the adapters. It averages the products `ΔW = B·A`, not A and B separately: the product of averages is not the average of products, because each device's A and B live in their own basis. The result is factored again by SVD, at a rank that keeps it exact by default. It refuses adapters for different base models or recipes.
+
+### What each adapter records, and how much it counts
+
+Every adapter's metadata, for Whisper and Parakeet alike, says what it learned from, as counts and ids only, never the words themselves:
+
+- the device, the number of clips and their minutes, counting only clips the model could take (30 s at most for Whisper, 0.3 to 40 s for Parakeet);
+- the corrected words in them, split into your own edits and differences from the teacher's transcript;
+- the merge weight described below;
+- the ids of the clips, which are the hashes of their samples;
+- the word error rate on the held-out clips before and after training, and how many clips that was.
+
+`average` weights each adapter by how much correction it learned from, not by how many clips it saw. Most dictation happens on one device, and a device with three short dictations shouldn't count like one with hundreds, nor a 3-second clip like a minute-long one:
+
+- **Weight is corrected words.** Each clip adds its wrong words, capped at 8 as in the error pool, so one long, badly heard clip doesn't dominate. Replay clips, which the model already gets right, are still trained on so it doesn't forget, but add nothing to the weight.
+- **Your edits count twice** (`EDIT_FACTOR = 2.0` in `provenance.py`). An edit is your own statement of what you meant. A difference from the teacher can also be the teacher's mistake or its style ("wanna" for "want to"), which is why the table step drops style and the selection sets aside clips over 30% wrong. Two is a modest factor: enough that edits clearly count for more, and small enough that one device with many edits can't drown the others. It is a judgement, not a measurement. Only 1 of the 738 dictations here has an edit, because edits so far come only from the old app, and neither this app nor the Rust one lets you edit a dictation yet. Measure it again once edits exist: how often is a teacher difference that you didn't edit a real mishearing?
+- **An adapter that didn't help is left out.** If its held-out error rate didn't fall, `average` leaves it out and says why in its output (`left_out`). If none helped, it stops with that message. An adapter without the metadata, such as one trained before this change, is refused with a message to train it again, rather than quietly counting as one clip.
+- **Shared clips are refused, not corrected.** If two adapters list any of the same clip ids, `average` stops and names them. With synced data folders, every device's plain `train` uses every device's clips, so averaging those would count each recording once per device. Reweighting can't undo that, because the shared clips are already inside both `ΔW`s. The fix is the better route anyway: train once on the pooled clips, or train each device with `--own-device`.
+
+The merged adapter keeps the sum of the counts, every clip id, and a `sources` list with each device's share, weight and held-out rates. It has no held-out rate of its own until it is checked, so it can't be averaged again before then.
 
 ## What is verified and what isn't
 
@@ -128,7 +148,8 @@ Verified on the development box:
 - The table, the selection and the dataset export, on all 738 dictations, with the numbers above, and the held-out table applied by the app's own text stage with identical results.
 - `export` reading a data folder this app wrote during the end-to-end tests: history lines with raw text, model and length, and its FLAC files, deduplicated by their samples.
 - LoRA training, merging, GGUF conversion, and loading and transcription in transcribe.cpp, all on whisper-tiny.
-- Adapter averaging, the table merge, the Parakeet settings and dev split, and the quantised check, by the tests in `tools/learning/tests`.
+- Adapter averaging, the table merge, the Parakeet settings and dev split, and the quantised check, by the tests in `tools/learning/tests`. The merge rules are tested too: weight by corrected words, the factor for edits, nothing for replay, the minimum, an adapter that didn't help left out with its reason, and old metadata and shared clips refused.
+- A short whisper-tiny run with the record: 377 clips, 55.8 minutes and 477 corrected words, all from the teacher, giving weight 476. Two steps didn't lower the held-out rate, so `average` refused it, as it should.
 - In the app, by the end-to-end tests: the raw text, the model's name, the length and a FLAC that decodes to the same samples for every clip; no recording with the setting off; nothing kept for a quick tap; learned words from two devices with a newer entry, a tie, a removal and a broken file, picked up without a restart, with your own word winning and nothing changed when the setting is off. Playwright checks that both switches are saved.
 
 Not verified:
@@ -137,6 +158,9 @@ Not verified:
 - Any gain from LoRA on a 0.6B model, and quantisation to Q8_0, because `transcribe-quantize` is a C++ tool that wasn't built here.
 - The teacher step (`teach`) on this app's history. It shares the transcription code that the smoke run used, but it was never run on real history. It labels only clips of 30 seconds or less, because Whisper reads 30 seconds at a time, and reports how many longer ones it skipped.
 - Syncing between two real devices. The merge is tested on files, not through a real sync tool.
+- Averaging two real adapters from different devices. There is only one device's data here.
+- Parakeet's held-out scoring (`word_error_rate` in `train_parakeet.py`), which calls NeMo's `transcribe`.
+- Whether the selected subset beats training on every clip. The commands under "Running it" measure it.
 - Loading a personal GGUF in the app. The app still downloads and runs only the reference model.
 
 ## Running it
@@ -148,12 +172,22 @@ uv run speechify-learn --device laptop export --library "$env:APPDATA\org.sumedh
 uv run --extra train speechify-learn --device laptop teach
 uv run speechify-learn --device laptop table --out "$env:APPDATA\org.sumedhbhat.speechify\learned"
 uv run --extra train speechify-learn select
-uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --steps 2000 --batch 8
+uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --batch 8
+uv run --extra train speechify-learn train --family whisper --model openai/whisper-large-v3-turbo --batch 8 --all
 uv pip install "nemo-toolkit[asr]"
 uv run --extra train speechify-learn train --family parakeet --model nvidia/parakeet-unified-en-0.6b
 uv run --extra gguf speechify-learn gguf --family parakeet --source <merged.nemo> --out parakeet-personal-F32.gguf --quantise-tool <transcribe.cpp>/build/bin/transcribe-quantize --check 150 --baseline parakeet-unified-en-0.6b-Q8_0.gguf
 ```
 
-`train` prints the merged model's path. `transcribe-quantize` comes from building transcribe.cpp v0.5.2 with CMake; the stock `parakeet-unified-en-0.6b-Q8_0.gguf` is the file the app downloads into `models/` in its data folder. Then switch on **Use learned words** in Settings.
+`train` prints the merged model's path and the held-out error rate before and after. The two Whisper lines compare the selected subset with every labelled clip in the training part (`--all`, still without the clips over 30% wrong), with the same epochs, recipe and held-out clips. The subset is worth keeping only if it does at least as well; `--all` takes 1.25 times as many steps here (471 clips against 377). Use `--evaluate 150` on both for the full held-out set.
+
+To average instead of pooling, run on each device, then on one of them:
+
+```powershell
+uv run --extra train speechify-learn --device laptop train --family whisper --model openai/whisper-large-v3-turbo --own-device
+uv run --extra train speechify-learn average --out combined.safetensors <laptop adapter.safetensors> <desktop adapter.safetensors>
+```
+
+`transcribe-quantize` comes from building transcribe.cpp v0.5.2 with CMake; the stock `parakeet-unified-en-0.6b-Q8_0.gguf` is the file the app downloads into `models/` in its data folder. Then switch on **Use learned words** in Settings.
 
 The app's data folder is `~/.local/share/org.sumedhbhat.speechify` on Linux, `~/Library/Application Support/org.sumedhbhat.speechify` on macOS and `%APPDATA%\org.sumedhbhat.speechify` on Windows.

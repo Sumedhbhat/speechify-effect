@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import torch
@@ -6,9 +7,23 @@ import torch
 from .dataset import Clip
 from .lora import Recipe, adapter_of, attach, merge
 from .select import Pick
+from .words import cores, errors
 
 PARAKEET_TARGETS = ("linear_q", "linear_k", "linear_v", "linear_out", "linear_pos", "linear1", "linear2")
 UNIFIED = "nvidia/parakeet-unified-en-0.6b"
+SHORTEST_S = 0.3
+LONGEST_S = 40.0
+
+
+def fits(clip: Clip) -> bool:
+    return SHORTEST_S * 1000 <= clip.duration_ms <= LONGEST_S * 1000
+
+
+def word_error_rate(model, data: Path, clips: list[Clip]) -> float:
+    found = model.transcribe([str(clip.audio_path(data)) for clip in clips], batch_size=8)
+    said = [getattr(each, "text", each) for each in (found[0] if isinstance(found, tuple) else found)]
+    wrong = sum(errors(cores(text), cores(clip.target or "")) for text, clip in zip(said, clips, strict=True))
+    return wrong / max(sum(len(cores(clip.target or "")) for clip in clips), 1)
 
 
 def manifest(data: Path, picks: list[Pick] | list[Clip], out: Path, copies: int = 8) -> Path:
@@ -33,8 +48,10 @@ def train(
     data: Path,
     picks: list[Pick],
     dev: list[Clip],
+    test: list[Clip],
     recipe: Recipe,
     out: Path,
+    provenance: Callable[[float, float], dict],
     model_name: str = UNIFIED,
     epochs: int = 3,
     learning_rate: float = 5e-5,
@@ -44,6 +61,7 @@ def train(
     from nemo.collections.asr.models import ASRModel
 
     model = ASRModel.from_pretrained(model_name) if not Path(model_name).exists() else ASRModel.restore_from(model_name)
+    before = word_error_rate(model.eval(), data, test)
     encoder = model.encoder
     layers = attach(encoder, recipe)
     model.setup_training_data(_loader(manifest(data, picks, out / "train.json"), batch, shuffle=True))
@@ -76,7 +94,8 @@ def train(
     )
     model.set_trainer(trainer)
     trainer.fit(model)
-    meta = {"base": model_name, "recipe": recipe.name(), "family": "parakeet", "clips": len(picks)}
+    after = word_error_rate(model.eval(), data, test)
+    meta = {"recipe": recipe.name(), "family": "parakeet", **provenance(before, after)}
     adapter_of({f"encoder.{name}": layer for name, layer in layers.items()}, meta).save(out / "adapter.safetensors")
     merge(encoder)
     merged = out / "merged.nemo"
@@ -92,7 +111,7 @@ def _loader(path: Path, batch: int, shuffle: bool) -> dict:
         "shuffle": shuffle,
         "num_workers": 2,
         "pin_memory": True,
-        "max_duration": 40.0,
-        "min_duration": 0.3,
+        "max_duration": LONGEST_S,
+        "min_duration": SHORTEST_S,
         "trim_silence": False,
     }

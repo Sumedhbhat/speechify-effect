@@ -1,4 +1,5 @@
 import json
+import math
 import socket
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
@@ -83,57 +84,89 @@ def picks_from(data: Path, path: Path):
     return picks, saved["snapshot"]
 
 
+def training_picks(args: Namespace, split: dataset.Split):
+    from .select import ERROR_FLOOR, SUSPECT, Pick, scored
+
+    if args.all:
+        rows = [(clip, *scored(clip)) for clip in split.train if clip.audio]
+        kept = [(clip, wrong, rate) for clip, wrong, rate in rows if rate <= SUSPECT]
+        picks = [
+            Pick(clip, "error" if rate >= ERROR_FLOOR else "all", 1 / len(kept), wrong, rate)
+            for clip, wrong, rate in kept
+        ]
+        snapshot = dataset.snapshot_hash(split.train + split.test) + "-all"
+    else:
+        picks, snapshot = picks_from(args.data, args.selection)
+    if args.own_device:
+        picks = [pick for pick in picks if pick.clip.device == args.device]
+        snapshot += f"-{args.device}"
+    return picks, snapshot
+
+
 def train(args: Namespace) -> dict:
     from .lora import Recipe
-    from .registry import Key, model_identity, record
+    from .provenance import enough, record
+    from .registry import Key, model_identity
+    from .registry import record as remember
 
-    picks, snapshot = picks_from(args.data, args.selection)
-    test = dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).test[: args.evaluate]
-    if args.family == "whisper":
-        from .train_whisper import fits
-
-        test = [
-            clip for clip in dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).test if fits(clip)
-        ]
-        test = test[: args.evaluate]
+    split = dataset.split_by_time(dataset.labelled(dataset.load_all(args.data)))
+    picks, snapshot = training_picks(args, split)
     if args.family == "parakeet":
         from . import train_parakeet as parakeet
 
         recipe = Recipe(args.rank, args.alpha, parakeet.PARAKEET_TARGETS)
         key = Key(model_identity(args.model), recipe.name(), snapshot)
-        folder = record(args.adapters, key, {"family": "parakeet"})
-        _, dev = dataset.dev_tail(dataset.split_by_time(dataset.labelled(dataset.load_all(args.data))).train)
+        folder = remember(args.adapters, key, {"family": "parakeet"})
+        _, dev = dataset.dev_tail(split.train)
         held = {clip.key for clip in dev}
+        picks = [pick for pick in picks if pick.clip.key not in held and parakeet.fits(pick.clip)]
+        enough([pick.clip for pick in picks])
+        test = [clip for clip in split.test if parakeet.fits(clip)][: args.evaluate]
+
+        def provenance(before: float, after: float) -> dict:
+            facts = record(args.device, [pick.clip for pick in picks], len(test), before, after)
+            return {"base": key.base, "data": snapshot, **facts}
+
         merged = parakeet.train(
             data=args.data,
-            picks=[pick for pick in picks if pick.clip.key not in held],
+            picks=picks,
             dev=dev,
+            test=test,
             recipe=recipe,
             out=folder,
+            provenance=provenance,
             model_name=args.model,
             epochs=args.epochs,
             learning_rate=lr_or(args, 5e-5),
             batch=args.batch,
         )
-        return {"merged": str(merged), "dev_clips": len(dev)}
+        return {"merged": str(merged), "dev_clips": len(dev), "eval_clips": len(test)}
     from . import train_whisper as whisper
 
+    picks = [pick for pick in picks if whisper.fits(pick.clip)]
+    weight = enough([pick.clip for pick in picks])
+    test = [clip for clip in split.test if whisper.fits(clip)][: args.evaluate]
+    steps = args.steps or math.ceil(args.epochs * len(picks) / args.batch)
     recipe = Recipe(args.rank, args.alpha, whisper.WHISPER_TARGETS)
     key = Key(model_identity(args.model), recipe.name(), snapshot)
-    folder = record(args.adapters, key, {"family": "whisper"})
+    folder = remember(args.adapters, key, {"family": "whisper"})
     processor, model = whisper.load(args.model)
     before, _ = whisper.word_error_rate(processor, model, args.data, test)
     del model
-    settings = whisper.Settings(args.model, recipe, args.steps, lr_or(args, 1e-4), args.batch, args.keep_weight, 7)
+    settings = whisper.Settings(args.model, recipe, steps, lr_or(args, 1e-4), args.batch, args.keep_weight, 7)
     processor, model, layers = whisper.train(args.data, picks, settings)
     after, said = whisper.word_error_rate(processor, model, args.data, test)
-    meta = {"base": key.base, "recipe": key.recipe, "data": snapshot, "clips": len(picks), "device": args.device}
+    facts = record(args.device, [pick.clip for pick in picks], len(test), before, after)
+    meta = {"base": key.base, "recipe": key.recipe, "family": "whisper", "data": snapshot, **facts}
     merged = whisper.finish(model, layers, meta, folder, processor)
     merged_wer, merged_said = whisper.word_error_rate(processor, model, args.data, test)
     (folder / "said.json").write_text(json.dumps(merged_said))
     return {
         "folder": str(folder),
         "merged": str(merged),
+        "clips": facts["clips"],
+        "weight": weight,
+        "steps": steps,
         "eval_clips": len(test),
         "wer_before": round(100 * before, 2),
         "wer_after": round(100 * after, 2),
@@ -179,9 +212,10 @@ def average(args: Namespace) -> dict:
     from .federate import average as mean
     from .lora import Adapter
 
-    combined = mean([Adapter.load(path) for path in args.adapters], args.rank)
+    combined, left_out = mean([(str(path), Adapter.load(path)) for path in args.adapters], args.rank)
     combined.save(args.out)
-    return {"out": str(args.out), **{key: combined.meta[key] for key in ("clips", "devices")}}
+    shares = {source["device"]: source["share"] for source in combined.meta["sources"]}
+    return {"out": str(args.out), "devices": combined.meta["devices"], "shares": shares, "left_out": left_out}
 
 
 def parser() -> ArgumentParser:
@@ -215,11 +249,13 @@ def parser() -> ArgumentParser:
     step.add_argument("--rank", type=int, default=8)
     step.add_argument("--alpha", type=float, default=16)
     step.add_argument("--lr", type=float)
-    step.add_argument("--steps", type=int, default=300)
+    step.add_argument("--steps", type=int, help="the default is --epochs passes over the chosen clips")
     step.add_argument("--epochs", type=int, default=3)
     step.add_argument("--batch", type=int, default=4)
     step.add_argument("--keep-weight", type=float, default=0.3)
     step.add_argument("--evaluate", type=int, default=40)
+    step.add_argument("--own-device", action="store_true", help="train only on this device's clips, to average later")
+    step.add_argument("--all", action="store_true", help="train on every labelled clip instead of the selection")
     step.set_defaults(run=train)
     step = commands.add_parser("gguf")
     step.add_argument("--family", choices=["whisper", "parakeet"], default="whisper")
@@ -246,4 +282,7 @@ def parser() -> ArgumentParser:
 
 def main() -> None:
     args = parser().parse_args()
-    print(json.dumps(args.run(args), indent=2))
+    try:
+        print(json.dumps(args.run(args), indent=2))
+    except ValueError as problem:
+        raise SystemExit(f"speechify-learn: {problem}") from None
