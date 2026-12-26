@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./models": "./src/models.ts",
-    "./library": "./src/library.ts"
+    "./library": "./src/library.ts",
+    "./chat": "./src/chat.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."

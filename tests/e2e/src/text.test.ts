@@ -1,5 +1,5 @@
-import { type Term, type TextChoices, TextPipeline } from "@speechify/core";
-import { Effect } from "effect";
+import { Chat, type Term, type TextChoices, TextPipeline } from "@speechify/core";
+import { Effect, Layer } from "effect";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -7,8 +7,8 @@ const applied = (text: string, choices: TextChoices) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const pipeline = yield* TextPipeline;
-      return yield* pipeline.clean(text, choices);
-    }).pipe(Effect.provide(TextPipeline.rules)),
+      return (yield* pipeline.clean(text, choices)).text;
+    }).pipe(Effect.provide(TextPipeline.layer.pipe(Layer.provide(Chat.unavailable)))),
   );
 
 const cleaned = (text: string) => applied(text, { cleanup: true, terms: [] });

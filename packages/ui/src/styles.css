@@ -164,6 +164,7 @@ nav button[aria-current="page"] {
   justify-items: start;
 }
 
+.choice input,
 .choice select {
   padding: 0.3rem 0.5rem;
   border: 1px solid var(--muted);
@@ -225,5 +226,9 @@ nav button[aria-current="page"] {
 }
 
 .words small {
+  color: var(--muted);
+}
+
+.notice {
   color: var(--muted);
 }

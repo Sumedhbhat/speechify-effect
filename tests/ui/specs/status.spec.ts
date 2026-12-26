@@ -15,17 +15,17 @@ test("the window follows the model from download to ready", async ({ page }) => 
 
 test("live text shows while dictating, then the pasted text stays", async ({ page }) => {
   const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
-  await app.say({ _tag: "Heard", text: { committed: "Hello ", tentative: "wor" } });
+  await app.say({ _tag: "Heard", dictation: 1, text: { committed: "Hello ", tentative: "wor" } });
   await expect(page.getByRole("heading")).toHaveText("Listening");
   await expect(page.getByLabel("Live text")).toHaveText("Hello wor");
-  await app.say({ _tag: "Finished", text: "Hello world." });
+  await app.say({ _tag: "Finished", dictation: 1, text: "Hello world." });
   await expect(page.getByLabel("Last dictation")).toHaveText("Hello world.");
   await expect(page.getByLabel("Live text")).toHaveCount(0);
 });
 
 test("opening the window later shows what already happened", async ({ page }) => {
   const app = await openApp(page, {
-    replayed: [{ _tag: "Finished", text: "Earlier text." }, { _tag: "Ready" }],
+    replayed: [{ _tag: "Finished", dictation: 1, text: "Earlier text." }, { _tag: "Ready" }],
   });
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
   await expect(page.getByLabel("Last dictation")).toHaveText("Earlier text.");
@@ -53,7 +53,10 @@ test("events that arrive while the window catches up are neither lost nor undone
     holdReplay: true,
   });
   await app.sayLate({ _tag: "Loading" }, 4);
-  await app.sayLate({ _tag: "Heard", text: { committed: "Late ", tentative: "words" } }, 6);
+  await app.sayLate(
+    { _tag: "Heard", dictation: 1, text: { committed: "Late ", tentative: "words" } },
+    6,
+  );
   await app.releaseReplay();
   await expect(page.getByRole("heading")).toHaveText("Listening");
   await expect(page.getByLabel("Live text")).toHaveText("Late words");
@@ -61,7 +64,11 @@ test("events that arrive while the window catches up are neither lost nor undone
 
 test("someone else's catch-up does not reset this window", async ({ page }) => {
   const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
-  await app.say({ _tag: "Heard", text: { committed: "Still ", tentative: "talking" } });
+  await app.say({
+    _tag: "Heard",
+    dictation: 1,
+    text: { committed: "Still ", tentative: "talking" },
+  });
   await app.sayRaw({ _tag: "Snapshot", id: "another window", seq: 1, events: [{ _tag: "Ready" }] });
   await expect(page.getByLabel("Live text")).toHaveText("Still talking");
 });
@@ -70,7 +77,7 @@ test("a window opened in the middle of a dictation shows the live text", async (
   await openApp(page, {
     replayed: [
       { _tag: "Ready" },
-      { _tag: "Heard", text: { committed: "Half ", tentative: "way" } },
+      { _tag: "Heard", dictation: 1, text: { committed: "Half ", tentative: "way" } },
     ],
   });
   await expect(page.getByRole("heading")).toHaveText("Listening");
@@ -82,7 +89,7 @@ test("a failure after the last dictation is shown to a window that opens later",
 }) => {
   await openApp(page, {
     replayed: [
-      { _tag: "Finished", text: "Pasted?" },
+      { _tag: "Finished", dictation: 1, text: "Pasted?" },
       { _tag: "Ready" },
       {
         _tag: "Failed",
@@ -92,4 +99,44 @@ test("a failure after the last dictation is shown to a window that opens later",
   });
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
   await expect(page.getByRole("alert")).toHaveText("the paste failed");
+});
+
+test("polishing shows while the model works, and a skipped polish is a notice, not an error", async ({
+  page,
+}) => {
+  const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
+  await app.say({
+    _tag: "Heard",
+    dictation: 1,
+    text: { committed: "send it to priya", tentative: "" },
+  });
+  await app.say({ _tag: "Polishing", dictation: 1 });
+  await expect(page.getByRole("heading")).toHaveText("Polishing");
+  await app.say({ _tag: "Finished", dictation: 1, text: "Send it to Priya" });
+  await app.say({
+    _tag: "Unpolished",
+    dictation: 1,
+    reason: "the language model's answer changed a number",
+  });
+  await expect(page.getByRole("status")).toHaveText(
+    "Pasted without polishing: the language model's answer changed a number",
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+});
+
+test("a second press while the first is polishing keeps its own live text", async ({ page }) => {
+  const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
+  await app.say({ _tag: "Heard", dictation: 1, text: { committed: "first one", tentative: "" } });
+  await app.say({ _tag: "Polishing", dictation: 1 });
+  await app.say({
+    _tag: "Heard",
+    dictation: 2,
+    text: { committed: "second one ", tentative: "still held" },
+  });
+  await app.say({ _tag: "Finished", dictation: 1, text: "First one." });
+  await expect(page.getByRole("heading")).toHaveText("Listening");
+  await expect(page.getByLabel("Live text")).toHaveText("second one still held");
+  await app.say({ _tag: "Finished", dictation: 2, text: "Second one, still held." });
+  await expect(page.getByLabel("Last dictation")).toHaveText("Second one, still held.");
 });

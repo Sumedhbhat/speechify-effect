@@ -9,7 +9,15 @@ import {
   type Token,
 } from "../tokens.ts";
 
-const fillers = new Set(["um", "umm", "uh", "uhh", "uhm", "erm", "hmm"]);
+export const fillers: ReadonlySet<string> = new Set([
+  "um",
+  "umm",
+  "uh",
+  "uhh",
+  "uhm",
+  "erm",
+  "hmm",
+]);
 
 const isFiller = (word: Token, kept: Kept) =>
   word.leading === "" &&

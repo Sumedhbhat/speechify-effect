@@ -8,6 +8,10 @@ export class RecognizerError extends Schema.TaggedError<RecognizerError>()("Reco
   message: Schema.String,
 }) {}
 
+export class TextProblem extends Schema.TaggedError<TextProblem>()("TextProblem", {
+  message: Schema.String,
+}) {}
+
 export type DictationError = PlatformError | RecognizerError;
 
 export const describe = (cause: unknown) =>

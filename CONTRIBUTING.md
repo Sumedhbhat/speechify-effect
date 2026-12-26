@@ -95,6 +95,14 @@ The installers land in `target/release/bundle`. CI builds one for Linux, macOS a
 
 A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
 
+## Optional: polishing with a language model
+
+Polishing is off by default, and nothing else needs it. To try it, install [Ollama](https://ollama.com/download), download the default model, then turn polishing on in Settings:
+
+```sh
+ollama pull gemma3:4b
+```
+
 ## If something goes wrong
 
 | What you see                                                                                     | What to do                                                                                                                                     |

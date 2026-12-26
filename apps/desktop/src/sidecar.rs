@@ -96,6 +96,7 @@ fn command(app: &AppHandle) -> tauri::Result<Command> {
     command
         .arg(app.path().resource_dir()?.join("sidecar").join("main.mjs"))
         .env_remove("NODE_OPTIONS")
+        .env_remove("NODE_USE_ENV_PROXY")
         .env_remove("NODE_PATH");
     without_console(&mut command);
     Ok(command)

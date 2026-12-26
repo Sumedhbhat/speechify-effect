@@ -31,10 +31,14 @@ test("finished dictations are kept newest first", async () => {
       const feedback = yield* makeRemembering(library, {
         report: (event) => Queue.offer(saved, event).pipe(Effect.asVoid),
       });
-      yield* feedback.report({ _tag: "Finished", text: "First note." });
-      yield* feedback.report({ _tag: "Cancelled" });
-      yield* feedback.report({ _tag: "Finished", text: "" });
-      yield* feedback.report({ _tag: "Finished", text: "Second note has four words." });
+      yield* feedback.report({ _tag: "Finished", dictation: 1, text: "First note." });
+      yield* feedback.report({ _tag: "Cancelled", dictation: 1 });
+      yield* feedback.report({ _tag: "Finished", dictation: 1, text: "" });
+      yield* feedback.report({
+        _tag: "Finished",
+        dictation: 1,
+        text: "Second note has four words.",
+      });
       let count = 0;
       while (count < 2) if (isHistorySaved(yield* Queue.take(saved))) count++;
       return yield* library.history(10);

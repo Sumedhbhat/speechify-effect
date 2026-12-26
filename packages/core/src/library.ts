@@ -13,6 +13,9 @@ export const Settings = Schema.Struct({
   bar: defaulted(Schema.Boolean, true),
   key: defaulted(Key, "RightShift"),
   handsFree: defaulted(Schema.Boolean, false),
+  polish: defaulted(Schema.Boolean, false),
+  polishUrl: defaulted(Schema.String, "http://127.0.0.1:11434"),
+  polishModel: defaulted(Schema.String, "gemma3:4b"),
 });
 export type Settings = typeof Settings.Type;
 
@@ -25,6 +28,9 @@ export const SettingsChanges = Schema.Struct({
   bar: Schema.optionalKey(Schema.Boolean),
   key: Schema.optionalKey(Key),
   handsFree: Schema.optionalKey(Schema.Boolean),
+  polish: Schema.optionalKey(Schema.Boolean),
+  polishUrl: Schema.optionalKey(Schema.String),
+  polishModel: Schema.optionalKey(Schema.String),
 });
 export type SettingsChanges = typeof SettingsChanges.Type;
 

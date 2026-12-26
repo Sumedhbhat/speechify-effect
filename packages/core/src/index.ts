@@ -1,4 +1,11 @@
-export { describe, type DictationError, PlatformError, RecognizerError } from "./errors.ts";
+export { Chat, type ModelServer, refusalFor, serverAddress, speaksOpenAi } from "./chat.ts";
+export {
+  describe,
+  type DictationError,
+  PlatformError,
+  RecognizerError,
+  TextProblem,
+} from "./errors.ts";
 export { Command, CommandLine, Event, Message, MessageLine } from "./events.ts";
 export {
   changeSettings,
@@ -21,6 +28,7 @@ export { nothingRemembered, remember, type Remembered, snapshot } from "./replay
 export { run } from "./run.ts";
 export { start } from "./start.ts";
 export {
+  type Cleaned,
   rule,
   ruleStages,
   type TextChoices,

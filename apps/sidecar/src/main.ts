@@ -9,7 +9,7 @@ import {
   start,
   TextPipeline,
 } from "@speechify/core";
-import { Desktop, LibraryIn, ModelsIn } from "@speechify/os";
+import { ChatLive, Desktop, LibraryIn, ModelsIn } from "@speechify/os";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Config, Effect, Layer, References, Runtime, Stream } from "effect";
 import { makeBridge } from "./bridge.ts";
@@ -23,7 +23,7 @@ const serve = Effect.gen(function* () {
   const platform = Layer.mergeAll(
     Desktop,
     ModelsIn(modelsDir),
-    TextPipeline.rules,
+    TextPipeline.layer.pipe(Layer.provideMerge(ChatLive)),
     Layer.succeed(Feedback, yield* makeRemembering(library, { report: bridge.report })),
   );
   const dictation = start(TranscribeCpp.layer).pipe(

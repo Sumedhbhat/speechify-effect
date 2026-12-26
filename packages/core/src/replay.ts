@@ -3,8 +3,10 @@ import type { Event, Message } from "./events.ts";
 export interface Remembered {
   readonly seq: number;
   readonly status?: Event;
-  readonly live?: Event;
+  readonly live?: Extract<Event, { _tag: "Heard" }>;
+  readonly polishing?: Event;
   readonly finished?: Event;
+  readonly notice?: Event;
   readonly failure?: Event;
   readonly settings?: Event;
   readonly vocabulary?: Event;
@@ -12,27 +14,36 @@ export interface Remembered {
 
 export const nothingRemembered: Remembered = { seq: 0 };
 
-const afterDictation = ({ live: _live, failure: _failure, ...rest }: Remembered): Remembered =>
-  rest;
+const endDictation = (remembered: Remembered, dictation: number): Remembered => {
+  if (remembered.live !== undefined && remembered.live.dictation > dictation) return remembered;
+  const { live: _live, polishing: _polishing, failure: _failure, ...rest } = remembered;
+  return rest;
+};
 
 export const remember = (previous: Remembered, event: Event): Remembered => {
   const remembered = { ...previous, seq: previous.seq + 1 };
   switch (event._tag) {
-    case "Heard":
-      return { ...afterDictation(remembered), live: event };
+    case "Heard": {
+      const { notice: _notice, failure: _failure, ...rest } = remembered;
+      return { ...rest, live: event };
+    }
+    case "Polishing":
+      return { ...remembered, polishing: event };
     case "Cancelled":
-      return afterDictation(remembered);
+      return endDictation(remembered, event.dictation);
+    case "Finished":
+      return { ...endDictation(remembered, event.dictation), finished: event };
+    case "Unpolished":
+      return { ...remembered, notice: event };
     case "SettingsChanged":
       return { ...remembered, settings: event };
     case "VocabularyChanged":
       return { ...remembered, vocabulary: event };
     case "HistorySaved":
       return remembered;
-    case "Finished":
-      return { ...afterDictation(remembered), finished: event };
     case "Failed":
       return remembered.status?._tag === "Ready"
-        ? { ...afterDictation(remembered), failure: event }
+        ? { ...remembered, failure: event }
         : { ...remembered, status: event };
     default:
       return { ...remembered, status: event };
@@ -41,12 +52,12 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
 
 export const snapshot = (
   id: string,
-  { seq, settings, vocabulary, status, live, finished, failure }: Remembered,
+  { seq, settings, vocabulary, status, live, polishing, finished, notice, failure }: Remembered,
 ): Message => ({
   _tag: "Snapshot",
   id,
   seq,
-  events: [settings, vocabulary, finished, status, live, failure].filter(
+  events: [settings, vocabulary, finished, notice, status, live, polishing, failure].filter(
     (event) => event !== undefined,
   ),
 });
