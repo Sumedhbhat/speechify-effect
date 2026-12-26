@@ -1,4 +1,4 @@
-import { entryFor, type Event, Library, makeRemembering } from "@speechify/core";
+import { defaultSettings, entryFor, type Event, Library, makeRemembering } from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
 import { Effect, Queue, type Scope } from "effect";
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ test("settings are saved and come back after a restart", async () => {
     dir,
     Effect.gen(function* () {
       const library = yield* Library;
-      yield* library.setSettings({ cleanup: false, bar: true });
+      yield* library.setSettings({ ...defaultSettings, cleanup: false });
     }),
   );
   const reopened = await inLibrary(
@@ -56,7 +56,7 @@ test("settings are saved and come back after a restart", async () => {
       return yield* library.settings;
     }),
   );
-  assert.deepEqual(reopened, { cleanup: false, bar: true });
+  assert.deepEqual(reopened, { ...defaultSettings, cleanup: false });
 });
 
 test("a damaged history line loses only itself", async () => {

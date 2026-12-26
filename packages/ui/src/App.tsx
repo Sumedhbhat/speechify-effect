@@ -1,3 +1,4 @@
+import { defaultSettings } from "@speechify/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { History } from "./pages/History.tsx";
@@ -20,6 +21,7 @@ export const App = () => {
   const { status, connected } = useStatus();
   const version = useVersion();
   const [page, setPage] = useState<Page>("Status");
+  const { key, handsFree } = status.settings ?? defaultSettings;
 
   return (
     <main className="app" data-phase={status.phase} data-connected={connected}>
@@ -35,7 +37,7 @@ export const App = () => {
           </button>
         ))}
       </nav>
-      {page === "Status" && <Status status={status} />}
+      {page === "Status" && <Status status={status} dictationKey={key} handsFree={handsFree} />}
       {page === "History" && <History key={status.saved} />}
       {page === "Settings" && <Settings choices={status.settings} />}
       {version && <footer className="version">Speechify {version}</footer>}

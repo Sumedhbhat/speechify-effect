@@ -4,19 +4,26 @@ import type { PlatformError } from "./errors.ts";
 const defaulted = <A>(schema: Schema.Codec<A, A>, value: A) =>
   schema.pipe(Schema.withDecodingDefaultKey(Effect.succeed(value)));
 
+export const Key = Schema.Literals(["RightShift", "RightAlt", "RightControl"]);
+export type Key = typeof Key.Type;
+
 export const Settings = Schema.Struct({
   cleanup: defaulted(Schema.Boolean, true),
   bar: defaulted(Schema.Boolean, true),
+  key: defaulted(Key, "RightShift"),
+  handsFree: defaulted(Schema.Boolean, false),
 });
 export type Settings = typeof Settings.Type;
 
-export const defaultSettings: Settings = { cleanup: true, bar: true };
+export const defaultSettings: Settings = Schema.decodeSync(Settings)({});
 
 export const historyShown = 200;
 
 export const SettingsChanges = Schema.Struct({
   cleanup: Schema.optionalKey(Schema.Boolean),
   bar: Schema.optionalKey(Schema.Boolean),
+  key: Schema.optionalKey(Key),
+  handsFree: Schema.optionalKey(Schema.Boolean),
 });
 export type SettingsChanges = typeof SettingsChanges.Type;
 

@@ -1,6 +1,6 @@
 # Speechify
 
-Hold Right Shift and speak. A local streaming speech model transcribes while you talk, a small bar near the bottom of the screen shows the live text, and when you release the key the text is pasted into the focused app.
+Hold Right Shift (or the key you pick) and speak, or double-tap it to dictate hands-free. A local streaming speech model transcribes while you talk, a small bar near the bottom of the screen shows the live text, and when you release the key the text is pasted into the focused app.
 
 [docs/design.md](docs/design.md) explains how it is built.
 

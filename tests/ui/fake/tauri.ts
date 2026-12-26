@@ -1,4 +1,4 @@
-import type { Entry, Message, Settings } from "@speechify/core";
+import { defaultSettings, type Entry, type Message, type Settings } from "@speechify/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
@@ -34,7 +34,7 @@ const answerReplay = async (id: string) => {
   await say({ ...window.speechifySnapshot, id } as Message);
 };
 
-let currentSettings: Settings = { cleanup: true, bar: true };
+let currentSettings: Settings = defaultSettings;
 
 const saveChanges = async (id: string, changes: Partial<Settings>) => {
   currentSettings = { ...currentSettings, ...changes };

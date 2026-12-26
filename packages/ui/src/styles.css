@@ -157,3 +157,18 @@ nav button[aria-current="page"] {
 .switch small {
   color: var(--muted);
 }
+
+.choice {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+}
+
+.choice select {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.4rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}

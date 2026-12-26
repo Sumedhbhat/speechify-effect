@@ -7,19 +7,13 @@ export {
   entryFor,
   historyShown,
   inMemoryLibrary,
+  Key,
   Library,
   Settings,
   SettingsChanges,
 } from "./library.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
-export {
-  Feedback,
-  Keys,
-  Microphone,
-  Paste,
-  type Recording,
-  type ShortcutEvent,
-} from "./platform.ts";
+export { Feedback, type KeyEvent, Keys, Microphone, Paste, type Recording } from "./platform.ts";
 export { Recognizer, sampleRate } from "./recognizer.ts";
 export { makeRemembering } from "./remembering.ts";
 export { nothingRemembered, remember, type Remembered, snapshot } from "./replay.ts";

@@ -1,7 +1,7 @@
-import { run, TextPipeline } from "@speechify/core";
+import { defaultSettings, Library, run, type Settings, TextPipeline } from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
-import { Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
+import { Context, Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +19,7 @@ type Replay = Effect.Success<typeof makeReplay>;
 
 let replay: Replay;
 let scope: Scope.Closeable;
+let library: Library["Service"];
 const runtime = ManagedRuntime.make(Layer.empty);
 const perform = <A, E>(effect: Effect.Effect<A, E>) =>
   runtime.runPromise(Effect.timeout(effect, stepTimeout));
@@ -27,10 +28,17 @@ before(async () => {
   const model = await runtime.runPromise(modelPath);
   replay = await runtime.runPromise(makeReplay);
   scope = await runtime.runPromise(Scope.make());
-  const library = LibraryIn(mkdtempSync(join(tmpdir(), "speechify-dictation-")));
+  const dir = mkdtempSync(join(tmpdir(), "speechify-dictation-"));
+  const built = await runtime.runPromise(Layer.buildWithScope(LibraryIn(dir), scope));
+  library = Context.get(built, Library);
   const program = run.pipe(
     Effect.provide(
-      Layer.mergeAll(replay.platform, TranscribeCpp.layer(model), TextPipeline.rules, library),
+      Layer.mergeAll(
+        replay.platform,
+        TranscribeCpp.layer(model),
+        TextPipeline.rules,
+        Layer.succeed(Library, library),
+      ),
     ),
   );
   await runtime.runPromise(Effect.forkIn(program, scope));
@@ -88,5 +96,51 @@ test("a second press while the first is still finishing is not lost", async () =
   assert.ok(
     errorRate(second.transcript, pasted[1] ?? "") <= mostWordsWrong,
     `second paste: ${pasted[1]}`,
+  );
+});
+
+const withSettings = (changes: Partial<Settings>, scenario: Effect.Effect<void, unknown>) =>
+  Effect.gen(function* () {
+    yield* library.setSettings({ ...defaultSettings, ...changes });
+    yield* scenario;
+  }).pipe(Effect.ensuring(Effect.orDie(library.setSettings(defaultSettings))));
+
+const pastesClip = (clip: Clip) =>
+  Effect.gen(function* () {
+    yield* replay.waitFor("Finished");
+    const pasted = yield* replay.nextPaste;
+    assert.ok(errorRate(clip.transcript, pasted) <= mostWordsWrong, `pasted: ${pasted}`);
+  });
+
+test("a double tap with the chosen key keeps listening until the next tap of that key", async () => {
+  const [clip] = clips;
+  assert.ok(clip);
+  await perform(
+    withSettings(
+      { key: "RightAlt", handsFree: true },
+      Effect.gen(function* () {
+        yield* replay.doubleTap(clip, "RightAlt");
+        yield* replay.tapKey("RightShift");
+        yield* Effect.sleep("100 millis");
+        assert.deepEqual(
+          yield* replay.finishedSoFar,
+          [],
+          "another key does not end hands-free dictation",
+        );
+        yield* replay.tapKey("RightAlt");
+        yield* pastesClip(clip);
+      }),
+    ),
+  );
+});
+
+test("a tap followed by an ordinary hold ends when the key is released", async () => {
+  const [, clip] = clips;
+  assert.ok(clip);
+  await perform(
+    withSettings(
+      { handsFree: true },
+      Effect.andThen(replay.tapThenHold(clip, "RightShift"), pastesClip(clip)),
+    ),
   );
 });

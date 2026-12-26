@@ -1,6 +1,32 @@
-import { Keys, PlatformError, type ShortcutEvent } from "@speechify/core";
-import { Effect, Layer, Queue, Stream } from "effect";
+import { type Key, type KeyEvent, Keys, PlatformError } from "@speechify/core";
+import { type Cause, Effect, Layer, Queue, Stream } from "effect";
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent } from "uiohook-napi";
+
+const keycodes: Record<Key, number> = {
+  RightShift: UiohookKey.ShiftRight,
+  RightAlt: UiohookKey.AltRight,
+  RightControl: UiohookKey.CtrlRight,
+};
+
+const keyFor = (keycode: number) =>
+  (Object.keys(keycodes) as Array<Key>).find((key) => keycodes[key] === keycode);
+
+const listen = (queue: Queue.Queue<KeyEvent, Cause.Done>) => {
+  const held = new Set<Key>();
+  const onDown = (event: UiohookKeyboardEvent) => {
+    const key = keyFor(event.keycode);
+    if (key === undefined || held.has(key)) return;
+    held.add(key);
+    Queue.offerUnsafe(queue, { key, phase: "down", at: Date.now() });
+  };
+  const onUp = (event: UiohookKeyboardEvent) => {
+    const key = keyFor(event.keycode);
+    if (key === undefined || !held.delete(key)) return;
+    Queue.offerUnsafe(queue, { key, phase: "up", at: Date.now() });
+  };
+  uIOhook.on("keydown", onDown).on("keyup", onUp);
+  return { onDown, onUp };
+};
 
 export const KeysLive = Layer.effect(
   Keys,
@@ -14,23 +40,9 @@ export const KeysLive = Layer.effect(
       Effect.sync(() => uIOhook.start()),
       () => Effect.sync(() => uIOhook.stop()),
     );
-    const shortcuts = Stream.callback<ShortcutEvent>((queue) =>
+    const events = Stream.callback<KeyEvent>((queue) =>
       Effect.acquireRelease(
-        Effect.sync(() => {
-          let held = false;
-          const onDown = (event: UiohookKeyboardEvent) => {
-            if (event.keycode !== UiohookKey.ShiftRight || held) return;
-            held = true;
-            Queue.offerUnsafe(queue, { shortcut: "dictate", phase: "down" });
-          };
-          const onUp = (event: UiohookKeyboardEvent) => {
-            if (event.keycode !== UiohookKey.ShiftRight || !held) return;
-            held = false;
-            Queue.offerUnsafe(queue, { shortcut: "dictate", phase: "up" });
-          };
-          uIOhook.on("keydown", onDown).on("keyup", onUp);
-          return { onDown, onUp };
-        }),
+        Effect.sync(() => listen(queue)),
         ({ onDown, onUp }) =>
           Effect.sync(() => {
             uIOhook.off("keydown", onDown);
@@ -38,6 +50,6 @@ export const KeysLive = Layer.effect(
           }),
       ),
     );
-    return { shortcuts };
+    return { events };
   }),
 );

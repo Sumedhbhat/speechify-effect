@@ -1,9 +1,18 @@
-import { type Event, Feedback, Keys, Microphone, Paste, type ShortcutEvent } from "@speechify/core";
-import { type Cause, Deferred, Effect, Layer, Queue, Stream } from "effect";
+import {
+  type Event,
+  Feedback,
+  type Key,
+  type KeyEvent,
+  Keys,
+  Microphone,
+  Paste,
+} from "@speechify/core";
+import { type Cause, Deferred, Effect, Layer, Queue, Ref, Stream } from "effect";
 import { type Clip, samples } from "./clips.ts";
 
 const chunkSamples = 2_560;
-const shortestPress = "300 millis";
+const apart = 1_000;
+const quick = 100;
 
 interface Playing {
   readonly audio: Float32Array;
@@ -22,13 +31,14 @@ const recordingOf = ({ audio, played }: Playing, stopped: Deferred.Deferred<void
   );
 
 export const makeReplay = Effect.gen(function* () {
-  const shortcuts = yield* Queue.unbounded<ShortcutEvent, Cause.Done>();
+  const keyEvents = yield* Queue.unbounded<KeyEvent, Cause.Done>();
   const nextAudio = yield* Queue.unbounded<Playing>();
   const events = yield* Queue.unbounded<Event>();
   const pastes = yield* Queue.unbounded<string>();
+  const clock = yield* Ref.make(0);
 
   const platform = Layer.mergeAll(
-    Layer.succeed(Keys, { shortcuts: Stream.fromQueue(shortcuts) }),
+    Layer.succeed(Keys, { events: Stream.fromQueue(keyEvents) }),
     Layer.succeed(Microphone, {
       open: Effect.gen(function* () {
         const playing = yield* Queue.take(nextAudio);
@@ -47,29 +57,55 @@ export const makeReplay = Effect.gen(function* () {
     }),
   );
 
-  const key = (phase: ShortcutEvent["phase"]) =>
-    Queue.offer(shortcuts, { shortcut: "dictate", phase });
+  const key = (phase: KeyEvent["phase"], which: Key, afterMillis: number) =>
+    Ref.updateAndGet(clock, (now) => now + afterMillis).pipe(
+      Effect.flatMap((at) => Queue.offer(keyEvents, { key: which, phase, at })),
+    );
 
-  const hold = (audio: Float32Array) =>
+  const play = (audio: Float32Array) =>
     Effect.gen(function* () {
       const played = yield* Deferred.make<void>();
       yield* Queue.offer(nextAudio, { audio, played });
-      yield* key("down");
+      return played;
+    });
+
+  const tapKey = (which: Key, afterMillis: number) =>
+    Effect.andThen(key("down", which, afterMillis), key("up", which, quick));
+
+  const hold = (audio: Float32Array) =>
+    Effect.gen(function* () {
+      const played = yield* play(audio);
+      yield* key("down", "RightShift", apart);
       yield* Deferred.await(played);
-      yield* Effect.sleep(shortestPress);
       const heard = yield* Queue.clear(events);
-      yield* key("up");
+      yield* key("up", "RightShift", apart);
       return heard;
     });
 
   const tap = Effect.gen(function* () {
-    yield* Queue.offer(nextAudio, {
-      audio: new Float32Array(),
-      played: yield* Deferred.make<void>(),
-    });
-    yield* key("down");
-    yield* key("up");
+    yield* play(new Float32Array());
+    yield* tapKey("RightShift", apart);
   });
+
+  const doubleTap = (clip: Clip, which: Key) =>
+    Effect.gen(function* () {
+      yield* Queue.clear(events);
+      yield* play(new Float32Array());
+      yield* tapKey(which, apart);
+      const played = yield* play(samples(clip));
+      yield* tapKey(which, quick);
+      yield* Deferred.await(played);
+    });
+
+  const tapThenHold = (clip: Clip, which: Key) =>
+    Effect.gen(function* () {
+      yield* play(new Float32Array());
+      yield* tapKey(which, apart);
+      const played = yield* play(samples(clip));
+      yield* key("down", which, quick);
+      yield* Deferred.await(played);
+      yield* key("up", which, apart);
+    });
 
   const nextEvent = Queue.take(events).pipe(
     Effect.flatMap((event) =>
@@ -87,6 +123,12 @@ export const makeReplay = Effect.gen(function* () {
     platform,
     say: (clip: Clip) => hold(samples(clip)),
     tap,
+    doubleTap,
+    tapKey: (which: Key) => tapKey(which, quick),
+    tapThenHold,
+    finishedSoFar: Queue.clear(events).pipe(
+      Effect.map((seen) => seen.filter((event) => event._tag === "Finished")),
+    ),
     waitFor,
     nextPaste: Queue.take(pastes),
     pastesSoFar: Queue.clear(pastes),

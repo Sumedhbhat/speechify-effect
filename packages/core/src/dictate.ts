@@ -4,11 +4,10 @@ import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
 import { fullText } from "./transcript.ts";
 
-const shortestPressMillis = 300;
+export type Ending = "finish" | "cancel";
 
 export interface Press {
-  readonly pressedAt: number;
-  readonly released: Deferred.Deferred<number>;
+  readonly released: Deferred.Deferred<Ending>;
   readonly pasting: Semaphore.Semaphore;
   readonly cleanup: boolean;
 }
@@ -40,9 +39,9 @@ export const dictate = (press: Press) =>
     const feedback = yield* Feedback;
     const recording = yield* microphone.open;
     const listening = yield* Effect.forkScoped(listen(recording));
-    const releasedAt = yield* Deferred.await(press.released);
+    const ending = yield* Deferred.await(press.released);
     yield* recording.stop;
-    if (releasedAt - press.pressedAt < shortestPressMillis) {
+    if (ending === "cancel") {
       yield* Fiber.interrupt(listening);
       return yield* feedback.report({ _tag: "Cancelled" });
     }
