@@ -19,7 +19,7 @@ declare global {
 
 window.speechifyBarRequests = [];
 window.speechifyOpened = [];
-window.speechifyExited = null;
+window.speechifyExited ??= null;
 
 mockWindows(window.speechifyWindow);
 

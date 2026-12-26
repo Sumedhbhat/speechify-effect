@@ -174,9 +174,11 @@ mod tests {
         let status = output.forward(|_| {}).expect("the crash is seen");
         assert!(!status.success());
         let written: Vec<String> = (0..count).map(|n| format!("line {n}")).collect();
-        assert_eq!(last, written[5..]);
         let kept = std::fs::read_to_string(dir.join(LOG)).expect("the log is written");
-        assert_eq!(kept.lines().collect::<Vec<_>>(), written);
+        let kept: Vec<&str> = kept.lines().collect();
+        assert_eq!(kept[..count], written);
+        assert!(kept.len() > count, "the crash adds its own lines after ours");
+        assert_eq!(last, kept[kept.len() - LAST_LINES..]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

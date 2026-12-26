@@ -90,7 +90,7 @@ const connect = async (
   }
   const replay = holdReplay ? holding() : undefined;
   await page.exposeBinding("speechifySend", (_source, line: string) => {
-    if (!attached) deliverTo(page, app, replay, exit);
+    if (!attached) deliverTo(page, app, replay, exit ?? crashedBefore);
     attached = true;
     return app.sendLine(line);
   });
