@@ -1,6 +1,6 @@
 import { describe, Recognizer, RecognizerError, type Transcript } from "@speechify/core";
 import { Effect, Layer, Semaphore } from "effect";
-import { type Session, type Stream, TranscribeModel } from "transcribe-cpp";
+import { type ModelOptions, type Session, type Stream, TranscribeModel } from "transcribe-cpp";
 
 const fail = (operation: string) => (cause: unknown) =>
   new RecognizerError({ message: `${operation}: ${describe(cause)}` });
@@ -8,12 +8,42 @@ const fail = (operation: string) => (cause: unknown) =>
 const attempt = <A>(operation: string, run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: fail(operation) });
 
+const loadOn = (modelPath: string, options?: ModelOptions) =>
+  Effect.acquireRelease(
+    attempt(`loading ${modelPath}`, () => TranscribeModel.load(modelPath, options)),
+    (loaded) => Effect.sync(() => loaded.dispose()),
+  );
+
+const deviceOf = (model: TranscribeModel) => {
+  try {
+    return model.device.description;
+  } catch {
+    return "unknown";
+  }
+};
+
+const loadModel = (modelPath: string) =>
+  loadOn(modelPath).pipe(
+    Effect.catch((error) =>
+      Effect.andThen(
+        Effect.logWarning(
+          "the speech model could not be loaded on the best device; trying the processor",
+          error.message,
+        ),
+        loadOn(modelPath, { backend: "cpu" }).pipe(Effect.catch(() => Effect.fail(error))),
+      ),
+    ),
+    Effect.tap((model) =>
+      Effect.logInfo("the speech model is loaded", {
+        backend: model.backend,
+        device: deviceOf(model),
+      }),
+    ),
+  );
+
 const loadSession = (modelPath: string) =>
   Effect.gen(function* () {
-    const model = yield* Effect.acquireRelease(
-      attempt(`loading ${modelPath}`, () => TranscribeModel.load(modelPath)),
-      (loaded) => Effect.sync(() => loaded.dispose()),
-    );
+    const model = yield* loadModel(modelPath);
     return yield* Effect.acquireRelease(
       Effect.try({ try: () => model.createSession(), catch: fail("starting a session") }),
       (session) => Effect.sync(() => session.dispose()),

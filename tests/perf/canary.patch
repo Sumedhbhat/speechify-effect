@@ -51,10 +51,10 @@ index e5d7edb..60c1c5a 100644
    const response = await fetch(`${where}${path}`, {
      method: "POST",
 diff --git a/packages/transcribe-cpp/src/index.ts b/packages/transcribe-cpp/src/index.ts
-index 4798f8b..2567f22 100644
+index aec4f90..3c00a9d 100644
 --- a/packages/transcribe-cpp/src/index.ts
 +++ b/packages/transcribe-cpp/src/index.ts
-@@ -5,8 +5,24 @@ import { type Session, type Stream, TranscribeModel } from "transcribe-cpp";
+@@ -5,8 +5,24 @@ import { type ModelOptions, type Session, type Stream, TranscribeModel } from "t
  const fail = (operation: string) => (cause: unknown) =>
    new RecognizerError({ message: `${operation}: ${describe(cause)}` });
  
@@ -78,9 +78,9 @@ index 4798f8b..2567f22 100644
 -  Effect.tryPromise({ try: run, catch: fail(operation) });
 +  Effect.tryPromise({ try: slower(run), catch: fail(operation) });
  
- const loadSession = (modelPath: string) =>
-   Effect.gen(function* () {
-@@ -57,8 +73,7 @@ export const layer = (modelPath: string) =>
+ const loadOn = (modelPath: string, options?: ModelOptions) =>
+   Effect.acquireRelease(
+@@ -79,8 +95,7 @@ export const layer = (modelPath: string) =>
        const session = yield* loadSession(modelPath);
        const oneAtATime = yield* Semaphore.make(1);
        const reserved = { stream: streamWith(session), transcribe: transcribeWith(session) };

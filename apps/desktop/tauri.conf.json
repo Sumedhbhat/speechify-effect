@@ -68,6 +68,7 @@
           "libasound2t64",
           "libayatana-appindicator3-1",
           "libxtst6",
+          "libvulkan1",
           "xclip | wl-clipboard"
         ]
       }
