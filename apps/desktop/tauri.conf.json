@@ -15,10 +15,10 @@
       {
         "label": "main",
         "title": "Speechify Effect",
-        "width": 440,
-        "height": 340,
-        "minWidth": 320,
-        "minHeight": 240,
+        "width": 1040,
+        "height": 720,
+        "minWidth": 640,
+        "minHeight": 480,
         "center": true
       },
       {
