@@ -76,3 +76,20 @@ test("a window opened in the middle of a dictation shows the live text", async (
   await expect(page.getByRole("heading")).toHaveText("Listening");
   await expect(page.getByLabel("Live text")).toHaveText("Half way");
 });
+
+test("a failure after the last dictation is shown to a window that opens later", async ({
+  page,
+}) => {
+  await openApp(page, {
+    replayed: [
+      { _tag: "Finished", text: "Pasted?" },
+      { _tag: "Ready" },
+      {
+        _tag: "Failed",
+        message: "the paste failed",
+      },
+    ],
+  });
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await expect(page.getByRole("alert")).toHaveText("the paste failed");
+});

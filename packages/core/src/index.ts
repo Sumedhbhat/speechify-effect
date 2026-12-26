@@ -1,3 +1,4 @@
+export { rule, ruleStages, TextPipeline, type TextStage } from "./cleanup/pipeline.ts";
 export { describe, type DictationError, PlatformError, RecognizerError } from "./errors.ts";
 export { Command, CommandLine, Event, Message, MessageLine } from "./events.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";

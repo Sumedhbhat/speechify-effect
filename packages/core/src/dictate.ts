@@ -1,4 +1,5 @@
 import { Deferred, Effect, Fiber, Option, type Semaphore, Stream } from "effect";
+import { TextPipeline } from "./cleanup/pipeline.ts";
 import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
 import { fullText } from "./transcript.ts";
@@ -22,10 +23,12 @@ const listen = (recording: Recording) =>
     );
   });
 
-const deliver = (text: string, press: Press) =>
+const deliver = (heard: string, press: Press) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
+    const pipeline = yield* TextPipeline;
+    const text = yield* pipeline.clean(heard);
     yield* feedback.report({ _tag: "Finished", text });
     if (text !== "") yield* press.pasting.withPermits(1)(paste.paste(text));
   });
