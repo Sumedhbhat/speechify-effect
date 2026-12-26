@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bar;
 mod sidecar;
 mod tray;
 mod window;
@@ -14,10 +15,11 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::show(app)))
-        .invoke_handler(tauri::generate_handler![sidecar::send])
+        .invoke_handler(tauri::generate_handler![sidecar::send, bar::set_bar])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {
             tray::install(app.handle())?;
+            bar::prepare(app.handle());
             if let Err(error) = sidecar::spawn(app.handle()) {
                 eprintln!("speechify: could not start the dictation program: {error}");
             }

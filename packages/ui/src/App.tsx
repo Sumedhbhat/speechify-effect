@@ -1,13 +1,7 @@
-import type { Event } from "@speechify/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { useEffect, useReducer, useState } from "react";
-import { connect } from "./sidecar.ts";
-import { initial, next, type Status, stopped } from "./status.ts";
-
-type Action = { readonly event: Event } | { readonly exited: true };
-
-const reduce = (status: Status, action: Action) =>
-  "exited" in action ? stopped(status) : next(status, action.event);
+import { useEffect, useState } from "react";
+import type { Status } from "./status.ts";
+import { useStatus } from "./useStatus.ts";
 
 const headline: Record<Status["phase"], string> = {
   starting: "Starting",
@@ -29,30 +23,17 @@ const Download = ({ progress }: { readonly progress: number | undefined }) =>
     </progress>
   );
 
-export const App = () => {
-  const [status, dispatch] = useReducer(reduce, initial);
-  const [connected, setConnected] = useState(false);
+const useVersion = () => {
   const [version, setVersion] = useState<string>();
-
   useEffect(() => {
     void getVersion().then(setVersion, () => undefined);
   }, []);
+  return version;
+};
 
-  useEffect(() => {
-    let active = true;
-    const disconnect = connect({
-      onEvent: (event) => active && dispatch({ event }),
-      onExit: () => active && dispatch({ exited: true }),
-      onFailure: (message) => active && dispatch({ event: { _tag: "Failed", message } }),
-    }).then((stop) => {
-      if (active) setConnected(true);
-      return stop;
-    });
-    return () => {
-      active = false;
-      void disconnect.then((stop) => stop());
-    };
-  }, []);
+export const App = () => {
+  const { status, connected } = useStatus();
+  const version = useVersion();
 
   return (
     <main className="app" data-phase={status.phase} data-connected={connected}>

@@ -1,0 +1,58 @@
+:root {
+  color-scheme: normal;
+}
+
+html,
+body {
+  background: transparent;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 0 1.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  color: var(--paper);
+}
+
+.dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.bar-text {
+  display: flex;
+  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre;
+  font-size: 1rem;
+}
+
+.bar-text .tentative {
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}

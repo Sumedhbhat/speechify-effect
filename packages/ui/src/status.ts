@@ -42,7 +42,7 @@ export const next = (status: Status, event: Event): Status => {
   }
 };
 
-export const stopped = (status: Status): Status => ({
+export const stopped = ({ live: _live, ...status }: Status): Status => ({
   ...status,
   phase: "failed",
   error: status.error ?? "The dictation program stopped.",
