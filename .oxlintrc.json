@@ -29,6 +29,12 @@
       "rules": {
         "no-console": "off"
       }
+    },
+    {
+      "files": ["tests/ui/specs/fixtures.ts"],
+      "rules": {
+        "no-empty-pattern": "off"
+      }
     }
   ],
   "ignorePatterns": [
@@ -40,6 +46,6 @@
     "apps/desktop/gen",
     "**/test-results",
     "**/playwright-report",
-    "**/.fake"
+    "**/.shell"
   ]
 }

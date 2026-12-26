@@ -5,9 +5,7 @@ import { Speaker } from "decibri";
 import { Effect, Fiber, Layer, Option, Stream } from "effect";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Clip, clips, samples } from "./clips.ts";
-import { modelPath } from "./model.ts";
-import { errorRate } from "./words.ts";
+import { type Clip, clips, errorRate, modelPath, samples } from "@speechify/harness";
 
 const mostWordsWrong = 0.15;
 const endsOnSpeech = "clips/svarah-3252.wav";

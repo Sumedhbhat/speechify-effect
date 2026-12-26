@@ -6,6 +6,6 @@ target/
 apps/desktop/gen/
 test-results/
 playwright-report/
-.fake/
+.shell/
 apps/desktop/sidecar/
 apps/desktop/binaries/

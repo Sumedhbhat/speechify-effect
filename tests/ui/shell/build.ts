@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
-export const fakeTauriScript = fileURLToPath(new URL("../.fake/fake-tauri.js", import.meta.url));
+export const shellScript = fileURLToPath(new URL("../.shell/tauri.js", import.meta.url));
 
 export default async () => {
   await build({
@@ -11,11 +11,11 @@ export default async () => {
       lib: {
         entry: fileURLToPath(new URL("tauri.ts", import.meta.url)),
         formats: ["iife"],
-        name: "fakeTauri",
+        name: "speechifyShell",
       },
-      outDir: fileURLToPath(new URL("../.fake", import.meta.url)),
+      outDir: fileURLToPath(new URL("../.shell", import.meta.url)),
       emptyOutDir: false,
-      rollupOptions: { output: { entryFileNames: "fake-tauri.js" } },
+      rollupOptions: { output: { entryFileNames: "tauri.js" } },
     },
   });
 };

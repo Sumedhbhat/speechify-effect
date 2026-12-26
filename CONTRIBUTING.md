@@ -82,7 +82,15 @@ bunx nx run-many -t lint   # rustfmt and clippy on the desktop shell
 bun run test
 ```
 
-The dictation test holds a replayed key through eight recorded clips, feeds them to the real model, and checks the live text and the pasted text against the human transcripts. It downloads the model once and needs no microphone. Playwright tests the window.
+The tests start Speechify's real program inside the test process, with the keyboard, microphone, clipboard and data folder swapped for test versions, so they need no microphone and never touch your settings. Dictation tests press a pretend key through eight recorded clips, feed them to the real model, and check the live text and the pasted text against the human transcripts. Playwright opens the real window in Chromium against the same program. The model is downloaded once into `.build/models`.
+
+To see line coverage, which CI requires to be at least 85%:
+
+```sh
+rm -rf .build/coverage
+NODE_V8_COVERAGE=$PWD/.build/coverage/node SPEECHIFY_BROWSER_COVERAGE=$PWD/.build/coverage/browser bun run test
+bun run coverage   # the report is in .build/coverage/report
+```
 
 The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
 

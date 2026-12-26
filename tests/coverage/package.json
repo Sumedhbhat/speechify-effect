@@ -1,0 +1,11 @@
+{
+  "name": "@speechify/coverage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "monocart-coverage-reports": "3.3.1"
+  }
+}

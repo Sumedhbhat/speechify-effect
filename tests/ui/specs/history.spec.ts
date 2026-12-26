@@ -1,16 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
-import type { Entry } from "@speechify/core";
-import { openApp } from "./app.ts";
+import type { Page } from "@playwright/test";
+import { clips } from "@speechify/harness";
+import { expect, test } from "./fixtures.ts";
 
-const noon = new Date(2026, 11, 15, 12, 0, 0);
-const minutesAgo = (minutes: number) => noon.getTime() - minutes * 60_000;
+const noon = new Date(Date.UTC(2026, 11, 15, 12));
 
-const history: Array<Entry> = [
-  { text: "Send the report to Priya.", at: minutesAgo(1), words: 5 },
-  { text: "Book a table for six.", at: minutesAgo(5), words: 5 },
-  { text: "Remind me to call the bank tomorrow morning.", at: minutesAgo(9), words: 8 },
-  { text: "Yesterday's note.", at: minutesAgo(24 * 60), words: 2 },
-];
+test.use({ timezoneId: "UTC" });
 
 const tileRows = async (page: Page) => {
   const tops = await page
@@ -22,15 +16,15 @@ const tileRows = async (page: Page) => {
   return [...counts.values()];
 };
 
-const openHistory = async (page: Page, width: number) => {
+test("history lists the saved dictations newest first with totals", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
   await page.clock.setFixedTime(noon);
-  await page.setViewportSize({ width, height: 800 });
-  await openApp(page, { replayed: [{ _tag: "Ready" }], history });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openWindow(await launch({ seed: "week" }));
   await page.getByRole("button", { name: "History" }).click();
-};
-
-test("history lists dictations newest first with totals", async ({ page }) => {
-  await openHistory(page, 1200);
   const items = page.getByRole("list", { name: "Dictations" }).getByRole("listitem");
   await expect(items).toHaveCount(4);
   await expect(items.first()).toContainText("Send the report to Priya.");
@@ -40,15 +34,31 @@ test("history lists dictations newest first with totals", async ({ page }) => {
   await expect(totals.getByRole("listitem").filter({ hasText: /^\d+Dictations$/ })).toContainText(
     "4",
   );
+  for (const [width, rows] of [
+    [1200, [6]],
+    [700, [3, 3]],
+    [400, [2, 2, 2]],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => tileRows(page), `rows at ${width}px`).toEqual(rows);
+  }
 });
 
-for (const [width, rows] of [
-  [1200, [6]],
-  [700, [3, 3]],
-  [400, [2, 2, 2]],
-] as const) {
-  test(`the six totals sit in even rows at ${width}px`, async ({ page }) => {
-    await openHistory(page, width);
-    await expect.poll(() => tileRows(page)).toEqual(rows);
-  });
-}
+test("the same text dictated twice shows up twice in history", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await page.getByRole("button", { name: "History" }).click();
+  const items = page.getByRole("list", { name: "Dictations" }).getByRole("listitem");
+  const pasted: Array<string> = [];
+  for (const count of [1, 2]) {
+    await app.hold(clips[0]!);
+    pasted.push(await app.nextPaste());
+    await expect(items).toHaveCount(count);
+  }
+  expect(pasted[1]).toBe(pasted[0]);
+  await expect(items.first()).toContainText(pasted[0]!);
+});

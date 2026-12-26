@@ -10,7 +10,11 @@ const fromCache = Effect.gen(function* () {
   return yield* models.ensure(referenceModel, () => Effect.void);
 }).pipe(Effect.provide(ModelsIn(cache)));
 
-export const modelPath = Effect.suspend(() => {
+let found: Promise<string> | undefined;
+
+const choose = () => {
   const chosen = process.env.SPEECHIFY_TEST_MODEL;
-  return chosen ? Effect.succeed(chosen) : fromCache;
-});
+  return chosen ? Promise.resolve(chosen) : Effect.runPromise(fromCache);
+};
+
+export const modelPath = Effect.tryPromise(() => (found ??= choose()));

@@ -16,7 +16,8 @@
     "tauri": "tauri",
     "prepare": "husky",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "fmt:check": "oxfmt --check",
+    "coverage": "node tests/coverage/src/report.ts"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",

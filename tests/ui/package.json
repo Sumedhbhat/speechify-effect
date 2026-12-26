@@ -9,6 +9,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@speechify/core": "*",
+    "@speechify/harness": "*",
     "@speechify/ui": "*",
     "@tauri-apps/api": "2.13.0",
     "vite": "8.4.0"

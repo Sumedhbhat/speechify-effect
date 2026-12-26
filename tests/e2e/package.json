@@ -8,18 +8,10 @@
   },
   "dependencies": {
     "@speechify/core": "*",
+    "@speechify/harness": "*",
     "@speechify/os": "*",
     "@speechify/transcribe-cpp": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7"
-  },
-  "nx": {
-    "targets": {
-      "test": {
-        "dependsOn": [
-          "^typecheck"
-        ]
-      }
-    }
   }
 }

@@ -3,7 +3,7 @@ import { ChatLive } from "@speechify/os/chat";
 import { Effect, Layer } from "effect";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeChat, fakeReplying } from "./fakeChat.ts";
+import { fakeChat, fakeReplying } from "@speechify/harness";
 
 const polished = (
   url: string,
