@@ -224,7 +224,7 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS tests, performance and installer
+    name: macOS performance, tests and installer
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: macos-15
@@ -239,39 +239,15 @@ jobs:
       - name: Prepare the runner
         id: prepare
         uses: ./.github/actions/perf-setup
-      - name: Install the pinned Rust toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/debug
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-
-      - name: Typecheck and lint the shell
-        run: bunx nx run-many -t typecheck lint
-      - name: Loop the speaker back to a virtual microphone
-        run: |
-          brew install blackhole-2ch switchaudio-osx
-          sudo killall coreaudiod
-          for attempt in {1..20}; do
-            if SwitchAudioSource -a | grep -q "BlackHole 2ch"; then break; fi
-            sleep 1
-          done
-          SwitchAudioSource -a
-          SwitchAudioSource -t output -s "BlackHole 2ch"
-          SwitchAudioSource -t input -s "BlackHole 2ch"
-      - name: Test dictation and the shell
-        timeout-minutes: 30
-        run: bunx nx run-many -t test -p @speechify/e2e @speechify/desktop --output-style=stream
-        env:
-          SPEECHIFY_TEST_CABLE: "1"
       - name: Measure performance
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && needs.changes.outputs.performance != 'false' }}
         timeout-minutes: 45
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         uses: ./.github/actions/measure-performance
+      - name: Test
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/test-macos
       - name: Build the installer
         id: build
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && needs.changes.outputs.installer != 'false' }}

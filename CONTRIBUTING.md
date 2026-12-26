@@ -99,7 +99,7 @@ CI also measures how fast a pull request that affects the program is compared wi
 `.github/workflows/ci.yml` runs on every pull request, and `.github/workflows/release.yml` calls it for every push to `main` and `release/**` and for every preview.
 
 - **Linux and Windows** run the tests, the performance check and the installer build as separate jobs. The two `Test` jobs always run and are required to merge.
-- **macOS** does all three in one job, in that order, because macOS runners can take many minutes to arrive and this way a push waits for only one. A part that fails doesn't stop the later ones, but the job still fails.
+- **macOS** does all three in one job, because macOS runners can take many minutes to arrive and this way a push waits for only one. Performance goes first, because its numbers are noisier after the tests. A part that fails doesn't stop the later ones, but the job still fails.
 
 On a pull request, the `Find what changed` job asks Nx which projects are affected. The performance check runs when `@speechify/sidecar` is, and the installers are built when `@speechify/desktop` is. The tests always run. If that job fails, everything runs, as it does for every release. To see what a change would run:
 

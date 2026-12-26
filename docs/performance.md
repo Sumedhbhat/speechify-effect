@@ -17,7 +17,7 @@ Each number comes from the real program, started by the test harness in `tests/h
 
 ## How a pull request is compared
 
-The `Performance` jobs on Linux and Windows, and the macOS job after its tests, run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
+The `Performance` jobs on Linux and Windows, and the macOS job before its tests, run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
 
 1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness.
 2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and the three packages, and the exact version of every package they load. A pull request that Nx says affects the sidecar but doesn't change the program, such as an edit to the CI workflow, stops here.
@@ -58,6 +58,8 @@ The old gate caught a 30% slowdown in time to text about 20% of the time on macO
 - Start and loading come from ten cold starts, and every one of them has to agree, so only large changes are marked there.
 - The macOS runners are virtual machines that don't expose hardware counters, so instruction counts read zero. CPU time was measured too, and it catches less than wall time, because transcription spreads its work over several threads.
 - An unmarked row on macOS is not evidence that nothing changed. Linux and Windows are the platforms to trust for moderate changes.
+
+The macOS job measures before it runs the tests. In a trial on three runners, the program was measured against itself on the fresh runner and again after the tests. The middle half of the ratios was more spread out after the tests in 11 of 15 comparisons, and in all six for the two dictation rows, so a real slowdown would be caught less often.
 
 ## Running it yourself
 
