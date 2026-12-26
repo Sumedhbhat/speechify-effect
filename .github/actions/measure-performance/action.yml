@@ -1,0 +1,23 @@
+name: Measure performance
+description: Compares a pull request with its base build, or measures this commit on its own, and uploads the numbers.
+runs:
+  using: composite
+  steps:
+    - name: Measure this branch against its base, side by side
+      if: github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        node tests/perf/src/measure.ts --side head=. --side "base=$BASE" --confirm --unless-same \
+          --out ".build/perf/results/samples-$RUNNER_OS.jsonl"
+    - name: Measure this commit
+      if: github.event_name != 'pull_request'
+      shell: bash
+      run: node tests/perf/src/measure.ts --side head=. --out ".build/perf/results/samples-$RUNNER_OS.jsonl"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: performance-${{ runner.os }}
+        path: .build/perf/results/
+        if-no-files-found: error
+        retention-days: 30

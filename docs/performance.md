@@ -1,6 +1,6 @@
 # Performance
 
-Every pull request that changes the program is measured against the build it would merge into, on Linux, macOS and Windows. The result is a comment on the pull request. It never fails CI.
+Every pull request that affects the program is measured against the build it would merge into, on Linux, macOS and Windows. The result is a comment on the pull request. It never fails CI.
 
 ## What is measured
 
@@ -17,10 +17,10 @@ Each number comes from the real program, started by the test harness in `tests/h
 
 ## How a pull request is compared
 
-The `Performance` jobs in `.github/workflows/ci.yml` run `tests/perf/src/measure.ts`, which:
+The `Performance` jobs on Linux and Windows, and the macOS job before its tests, run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
 
 1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness.
-2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and the three packages, and the exact version of every package they load. A pull request that changes only tests, docs or CI is not measured.
+2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and the three packages, and the exact version of every package they load. A pull request that Nx says affects the sidecar but doesn't change the program, such as an edit to the CI workflow, stops here.
 3. Starts each build from cold ten times, alternating which goes first, for the start, model-load and memory rows.
 4. Starts one long-lived process per build and hands them the same work one item at a time: one clip, then one polishing pass, and so on, four times over. The order alternates `AB BA AB …`, so each pair of items runs seconds apart on the same machine and slow drift in the runner's speed cancels out.
 
@@ -58,6 +58,8 @@ The old gate caught a 30% slowdown in time to text about 20% of the time on macO
 - Start and loading come from ten cold starts, and every one of them has to agree, so only large changes are marked there.
 - The macOS runners are virtual machines that don't expose hardware counters, so instruction counts read zero. CPU time was measured too, and it catches less than wall time, because transcription spreads its work over several threads.
 - An unmarked row on macOS is not evidence that nothing changed. Linux and Windows are the platforms to trust for moderate changes.
+
+The macOS job measures before it runs the tests. In a trial on three runners, the program was measured against itself on the fresh runner and again after the tests. The middle half of the ratios was more spread out after the tests in 11 of 15 comparisons, and in all six for the two dictation rows, so a real slowdown would be caught less often.
 
 ## Running it yourself
 
