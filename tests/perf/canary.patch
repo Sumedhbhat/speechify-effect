@@ -1,0 +1,91 @@
+diff --git a/apps/sidecar/src/serve.ts b/apps/sidecar/src/serve.ts
+index f864fe8..f136c9f 100644
+--- a/apps/sidecar/src/serve.ts
++++ b/apps/sidecar/src/serve.ts
+@@ -18,6 +18,13 @@ import { Effect, Layer, Queue, Stream } from "effect";
+ import { makeBridge } from "./bridge.ts";
+ import { commands } from "./commands.ts";
+ 
++const spin = (millis: number) => {
++  const until = performance.now() + millis;
++  let sum = 0;
++  while (performance.now() < until) sum += Math.sqrt(sum + 1);
++  return sum;
++};
++
+ export type Machine = Keys | Microphone | Paste | Models | Chat;
+ 
+ const reportTimings = (report: (timing: Timing, dictation: number) => Effect.Effect<void>) =>
+@@ -38,6 +45,7 @@ export const serve = <E1, E2>(
+   recognizerFor: (modelPath: string) => Layer.Layer<Recognizer, E2>,
+ ) =>
+   Effect.gen(function* () {
++    spin(performance.now() * 0.3);
+     const bridge = yield* makeBridge;
+     const library = yield* Library;
+     yield* bridge.announceLibrary;
+diff --git a/packages/os/src/chat.ts b/packages/os/src/chat.ts
+index e5d7edb..60c1c5a 100644
+--- a/packages/os/src/chat.ts
++++ b/packages/os/src/chat.ts
+@@ -17,7 +17,21 @@ const explain = (where: string, cause: unknown) =>
+     ? `the language model at ${where} took longer than ${timeoutMillis / 1000} seconds`
+     : `couldn't reach the language model at ${where}: ${describe(cause)}`;
+ 
++const spin = (millis: number) => {
++  const until = performance.now() + millis;
++  let sum = 0;
++  while (performance.now() < until) sum += Math.sqrt(sum + 1);
++  return sum;
++};
++
+ const request = async (where: string, path: string, body: unknown, interrupted: AbortSignal) => {
++  const started = performance.now();
++  const answer = await asked(where, path, body, interrupted);
++  spin((performance.now() - started) * 0.3);
++  return answer;
++};
++
++const asked = async (where: string, path: string, body: unknown, interrupted: AbortSignal) => {
+   const signal = AbortSignal.any([interrupted, AbortSignal.timeout(timeoutMillis)]);
+   const response = await fetch(`${where}${path}`, {
+     method: "POST",
+diff --git a/packages/transcribe-cpp/src/index.ts b/packages/transcribe-cpp/src/index.ts
+index 4a47397..c947d50 100644
+--- a/packages/transcribe-cpp/src/index.ts
++++ b/packages/transcribe-cpp/src/index.ts
+@@ -5,8 +5,24 @@ import { type Session, TranscribeModel } from "transcribe-cpp";
+ const fail = (operation: string) => (cause: unknown) =>
+   new RecognizerError({ message: `${operation}: ${describe(cause)}` });
+ 
++const spin = (millis: number) => {
++  const until = performance.now() + millis;
++  let sum = 0;
++  while (performance.now() < until) sum += Math.sqrt(sum + 1);
++  return sum;
++};
++
++const slower =
++  <A>(work: () => Promise<A>) =>
++  async () => {
++    const started = performance.now();
++    const done = await work();
++    spin((performance.now() - started) * 0.3);
++    return done;
++  };
++
+ const attempt = <A>(operation: string, run: () => Promise<A>) =>
+-  Effect.tryPromise({ try: run, catch: fail(operation) });
++  Effect.tryPromise({ try: slower(run), catch: fail(operation) });
+ 
+ const loadSession = (modelPath: string) =>
+   Effect.gen(function* () {
+@@ -48,6 +64,7 @@ export const layer = (modelPath: string) =>
+     Effect.gen(function* () {
+       const session = yield* loadSession(modelPath);
+       const oneAtATime = yield* Semaphore.make(1);
+-      return { transcribe: transcribeWith(session, oneAtATime) };
++      const ballast = Buffer.alloc(Math.round(process.memoryUsage.rss() * 0.3), 1);
++      return { transcribe: transcribeWith(session, oneAtATime), ballast };
+     }),
+   );

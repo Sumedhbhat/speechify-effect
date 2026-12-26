@@ -92,6 +92,8 @@ NODE_V8_COVERAGE=$PWD/.build/coverage/node SPEECHIFY_BROWSER_COVERAGE=$PWD/.buil
 bun run coverage   # the report is in .build/coverage/report
 ```
 
+CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+
 The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
 
 ## 5. Build an installer
