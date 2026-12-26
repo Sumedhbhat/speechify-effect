@@ -5,4 +5,3 @@ export { fakeChat, fakeReplying, type Request } from "./fakeChat.ts";
 export { chunkCount, type Pace, type Sound } from "./machine.ts";
 export { modelPath } from "./model.ts";
 export { errorRate } from "./words.ts";
-export { fakeUpdater } from "./updates.ts";

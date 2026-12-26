@@ -1,4 +1,4 @@
-import { fakeUpdater } from "@speechify/harness";
+import { fakeUpdater } from "@speechify/harness/updates";
 import { expect, test } from "./fixtures.ts";
 
 const release = (version: string, day: number, branch?: string) => ({

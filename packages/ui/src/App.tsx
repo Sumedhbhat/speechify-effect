@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { History } from "./pages/History.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Status } from "./pages/Status.tsx";
+import { Updates } from "./pages/Updates.tsx";
 import { Words } from "./pages/Words.tsx";
 import { useStatus } from "./useStatus.ts";
 
@@ -41,13 +42,15 @@ export const App = () => {
       {page === "Status" && <Status status={status} dictationKey={key} handsFree={handsFree} />}
       {page === "History" && <History key={status.saved} />}
       {page === "Words" && <Words terms={status.terms} />}
-      <div hidden={page !== "Settings"}>
-        <Settings
-          choices={status.settings}
+      {page === "Settings" && <Settings choices={status.settings} />}
+      {version && status.settings && (
+        <Updates
+          visible={page === "Settings"}
+          preference={status.settings.channel}
           version={version}
           dictating={status.phase === "listening" || status.phase === "polishing"}
         />
-      </div>
+      )}
       {version && <footer className="version">Speechify {version}</footer>}
     </main>
   );

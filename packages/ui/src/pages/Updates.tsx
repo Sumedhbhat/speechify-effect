@@ -4,13 +4,13 @@ import {
   installedChannel,
   type Release,
   releases,
-  type SettingsChanges,
   update,
   Updater,
 } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
 import { Effect, Layer } from "effect";
 import { useState } from "react";
+import { changeSettings } from "../library.ts";
 
 const desktop = Layer.succeed(Updater, {
   page: (page) => invoke<string>("release_page", { page }),
@@ -21,11 +21,11 @@ const desktop = Layer.succeed(Updater, {
 interface Props {
   readonly version: string;
   readonly preference: Channel | undefined;
-  readonly change: (changes: SettingsChanges) => Promise<void>;
+  readonly visible: boolean;
   readonly dictating: boolean;
 }
 
-export const Updates = ({ version, preference, change, dictating }: Props) => {
+export const Updates = ({ version, preference, visible, dictating }: Props) => {
   const installed = installedChannel(version);
   const channel = preference ?? installed;
   const [busy, setBusy] = useState<string>();
@@ -34,6 +34,8 @@ export const Updates = ({ version, preference, change, dictating }: Props) => {
   const [next, setNext] = useState<number>();
   const [downloaded, setDownloaded] = useState<string>();
   const [selected, setSelected] = useState<string>();
+
+  if (!visible) return null;
 
   const reset = () => {
     setSelected(undefined);
@@ -45,8 +47,13 @@ export const Updates = ({ version, preference, change, dictating }: Props) => {
   const switchTo = async (value: Channel) => {
     reset();
     setBusy("Saving channel…");
-    await change({ channel: value });
-    setBusy(undefined);
+    try {
+      await changeSettings({ channel: value });
+    } catch (cause) {
+      setError(`Could not save the update channel. ${describe(cause)}`);
+    } finally {
+      setBusy(undefined);
+    }
   };
 
   const check = async (page = 1) => {
