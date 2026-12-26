@@ -140,3 +140,31 @@ test("a second press while the first is polishing keeps its own live text", asyn
   await app.say({ _tag: "Finished", dictation: 2, text: "Second one, still held." });
   await expect(page.getByLabel("Last dictation")).toHaveText("Second one, still held.");
 });
+
+test("how long the last dictation took after the key came up is shown", async ({ page }) => {
+  const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
+  await app.say({ _tag: "Finished", dictation: 1, text: "Send it to Priya" });
+  await app.say({
+    _tag: "Timed",
+    dictation: 1,
+    timing: { recognitionMs: 420, cleanupMs: 3, polishMs: 1250, pasteMs: 80, totalMs: 1753 },
+  });
+  await expect(page.getByLabel("Speed")).toHaveText(
+    "Pasted 1.8 s after you stopped dictating: recognition 420 ms, cleanup 3 ms, polish 1250 ms, paste 80 ms",
+  );
+});
+
+test("a timing that arrives after the next dictation finished is not shown with it", async ({
+  page,
+}) => {
+  const app = await openApp(page, { replayed: [{ _tag: "Ready" }] });
+  await app.say({ _tag: "Finished", dictation: 1, text: "First." });
+  await app.say({ _tag: "Finished", dictation: 2, text: "Second." });
+  await app.say({
+    _tag: "Timed",
+    dictation: 1,
+    timing: { recognitionMs: 400, cleanupMs: 2, polishMs: 0, pasteMs: 90, totalMs: 500 },
+  });
+  await expect(page.getByLabel("Last dictation")).toHaveText("Second.");
+  await expect(page.getByLabel("Speed")).toHaveCount(0);
+});

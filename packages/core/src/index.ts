@@ -1,4 +1,11 @@
-export { Chat, type ModelServer, refusalFor, serverAddress, speaksOpenAi } from "./chat.ts";
+export {
+  Chat,
+  type ModelServer,
+  refusalFor,
+  serverAddress,
+  shownAddress,
+  speaksOpenAi,
+} from "./chat.ts";
 export {
   describe,
   type DictationError,
@@ -29,6 +36,7 @@ export { run } from "./run.ts";
 export { start } from "./start.ts";
 export {
   type Cleaned,
+  type NamedStage,
   rule,
   ruleStages,
   type TextChoices,
@@ -36,4 +44,5 @@ export {
   type TextStage,
 } from "./text/pipeline.ts";
 export { addTerm, removeTerm, resolveTerms, Term, Vocabulary } from "./text/terms.ts";
+export { Timing, timingTracer } from "./timing.ts";
 export { fullText, Transcript } from "./transcript.ts";

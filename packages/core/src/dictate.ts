@@ -2,6 +2,7 @@ import { Deferred, Effect, Fiber, Option, Stream } from "effect";
 import { Feedback, Microphone, Paste, type Recording } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
 import { type TextChoices, TextPipeline } from "./text/pipeline.ts";
+import { dictationAttribute, spans } from "./timing.ts";
 import { fullText } from "./transcript.ts";
 
 export type Ending = "finish" | "cancel";
@@ -37,9 +38,12 @@ const deliver = (heard: string, press: Press) =>
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
     yield* Effect.forEach(problems, (reason) =>
-      feedback.report({ _tag: "Unpolished", reason, dictation }),
+      Effect.andThen(
+        Effect.logWarning("pasted without polishing", reason),
+        feedback.report({ _tag: "Unpolished", reason, dictation }),
+      ),
     );
-    if (text !== "") yield* paste.paste(text);
+    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
   });
 
 export const dictate = (press: Press) =>
@@ -49,10 +53,19 @@ export const dictate = (press: Press) =>
     const recording = yield* microphone.open;
     const listening = yield* Effect.forkScoped(listen(recording, press.dictation));
     const ending = yield* Deferred.await(press.released);
-    yield* recording.stop;
-    if (ending === "cancel") {
-      yield* Fiber.interrupt(listening);
-      return yield* feedback.report({ _tag: "Cancelled", dictation: press.dictation });
-    }
-    yield* deliver(yield* Fiber.join(listening), press);
-  }).pipe(Effect.scoped, Effect.ensuring(Deferred.succeed(press.turn, undefined)));
+    yield* Effect.gen(function* () {
+      yield* recording.stop;
+      if (ending === "cancel") {
+        yield* Fiber.interrupt(listening);
+        return yield* feedback.report({ _tag: "Cancelled", dictation: press.dictation });
+      }
+      const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
+      yield* deliver(heard, press);
+    }).pipe(Effect.withSpan(spans.released));
+  }).pipe(
+    Effect.scoped,
+    Effect.withSpan(spans.dictation, { attributes: { [dictationAttribute]: press.dictation } }),
+    Effect.ensuring(
+      Effect.andThen(Deferred.await(press.before), Deferred.succeed(press.turn, undefined)),
+    ),
+  );

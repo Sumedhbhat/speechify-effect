@@ -7,6 +7,7 @@ export interface Remembered {
   readonly polishing?: Event;
   readonly finished?: Event;
   readonly notice?: Event;
+  readonly timing?: Event;
   readonly failure?: Event;
   readonly settings?: Event;
   readonly vocabulary?: Event;
@@ -31,8 +32,15 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...remembered, polishing: event };
     case "Cancelled":
       return endDictation(remembered, event.dictation);
-    case "Finished":
-      return { ...endDictation(remembered, event.dictation), finished: event };
+    case "Finished": {
+      const { timing: _timing, ...rest } = endDictation(remembered, event.dictation);
+      return { ...rest, finished: event };
+    }
+    case "Timed":
+      return remembered.finished?._tag === "Finished" &&
+        remembered.finished.dictation === event.dictation
+        ? { ...remembered, timing: event }
+        : remembered;
     case "Unpolished":
       return { ...remembered, notice: event };
     case "SettingsChanged":
@@ -52,12 +60,23 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
 
 export const snapshot = (
   id: string,
-  { seq, settings, vocabulary, status, live, polishing, finished, notice, failure }: Remembered,
+  {
+    seq,
+    settings,
+    vocabulary,
+    status,
+    live,
+    polishing,
+    finished,
+    notice,
+    timing,
+    failure,
+  }: Remembered,
 ): Message => ({
   _tag: "Snapshot",
   id,
   seq,
-  events: [settings, vocabulary, finished, notice, status, live, polishing, failure].filter(
+  events: [settings, vocabulary, finished, notice, timing, status, live, polishing, failure].filter(
     (event) => event !== undefined,
   ),
 });

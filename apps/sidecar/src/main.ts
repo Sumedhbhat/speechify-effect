@@ -8,10 +8,12 @@ import {
   makeRemembering,
   start,
   TextPipeline,
+  type Timing,
+  timingTracer,
 } from "@speechify/core";
 import { ChatLive, Desktop, LibraryIn, ModelsIn } from "@speechify/os";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
-import { Config, Effect, Layer, References, Runtime, Stream } from "effect";
+import { Config, Effect, Layer, Queue, References, Runtime, Stream } from "effect";
 import { makeBridge } from "./bridge.ts";
 import { commands } from "./commands.ts";
 
@@ -26,7 +28,21 @@ const serve = Effect.gen(function* () {
     TextPipeline.layer.pipe(Layer.provideMerge(ChatLive)),
     Layer.succeed(Feedback, yield* makeRemembering(library, { report: bridge.report })),
   );
+  const timings = yield* Queue.unbounded<{ readonly timing: Timing; readonly dictation: number }>();
+  const tracer = timingTracer((timing, dictation) =>
+    Queue.offerUnsafe(timings, { timing, dictation }),
+  );
+  yield* Stream.fromQueue(timings).pipe(
+    Stream.runForEach(({ timing, dictation }) =>
+      Effect.andThen(
+        Effect.logInfo("dictation timed", timing),
+        bridge.report({ _tag: "Timed", timing, dictation }),
+      ),
+    ),
+    Effect.forkScoped,
+  );
   const dictation = start(TranscribeCpp.layer).pipe(
+    Effect.withTracer(tracer),
     Effect.provide(platform),
     Effect.catch((error) => bridge.report({ _tag: "Failed", message: describe(error) })),
     Effect.andThen(Effect.never),

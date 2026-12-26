@@ -1,4 +1,4 @@
-import type { Key } from "@speechify/core";
+import type { Key, Timing } from "@speechify/core";
 import { keyNames } from "../keys.ts";
 import type { Status as State } from "../status.ts";
 
@@ -34,6 +34,22 @@ const Download = ({ progress }: { readonly progress: number | undefined }) =>
     </progress>
   );
 
+const seconds = (millis: number) => `${(millis / 1000).toFixed(1)} s`;
+
+const Speed = ({ timing }: { readonly timing: Timing }) => {
+  const parts = [
+    `recognition ${Math.round(timing.recognitionMs)} ms`,
+    `cleanup ${Math.round(timing.cleanupMs)} ms`,
+    ...(timing.polishMs > 0 ? [`polish ${Math.round(timing.polishMs)} ms`] : []),
+    `paste ${Math.round(timing.pasteMs)} ms`,
+  ];
+  return (
+    <p className="speed" aria-label="Speed">
+      Pasted {seconds(timing.totalMs)} after you stopped dictating: {parts.join(", ")}
+    </p>
+  );
+};
+
 interface Props {
   readonly status: State;
   readonly dictationKey: Key;
@@ -55,6 +71,7 @@ export const Status = ({ status, dictationKey, handsFree }: Props) => (
         {status.last}
       </p>
     )}
+    {status.timing && !status.live && <Speed timing={status.timing} />}
     {status.notice && (
       <p className="notice" role="status">
         Pasted without polishing: {status.notice}

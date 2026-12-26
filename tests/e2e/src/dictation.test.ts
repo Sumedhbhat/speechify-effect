@@ -5,6 +5,8 @@ import {
   type Settings,
   type Term,
   TextPipeline,
+  type Timing,
+  timingTracer,
 } from "@speechify/core";
 import { ChatLive } from "@speechify/os/chat";
 import { LibraryIn } from "@speechify/os/library";
@@ -29,6 +31,7 @@ type Replay = Effect.Success<typeof makeReplay>;
 let replay: Replay;
 let scope: Scope.Closeable;
 let library: Library["Service"];
+const timings: Array<Timing> = [];
 const runtime = ManagedRuntime.make(Layer.empty);
 const perform = <A, E>(effect: Effect.Effect<A, E>) =>
   runtime.runPromise(Effect.timeout(effect, stepTimeout));
@@ -41,6 +44,7 @@ before(async () => {
   const built = await runtime.runPromise(Layer.buildWithScope(LibraryIn(dir), scope));
   library = Context.get(built, Library);
   const program = run.pipe(
+    Effect.withTracer(timingTracer((timing) => timings.push(timing))),
     Effect.provide(
       Layer.mergeAll(
         replay.platform,
@@ -92,9 +96,10 @@ test("a short tap pastes nothing", async () => {
   assert.deepEqual(await perform(replay.pastesSoFar), []);
 });
 
-test("a second press while the first is still finishing is not lost", async () => {
+test("a second press while the first is still finishing is not lost, and each paste is timed once", async () => {
   const [first, second] = clips;
   assert.ok(first && second);
+  const timedBefore = timings.length;
   await perform(replay.say(first));
   await perform(replay.say(second));
   const pasted = [await perform(replay.nextPaste), await perform(replay.nextPaste)];
@@ -106,6 +111,10 @@ test("a second press while the first is still finishing is not lost", async () =
     errorRate(second.transcript, pasted[1] ?? "") <= mostWordsWrong,
     `second paste: ${pasted[1]}`,
   );
+  await perform(replay.tap);
+  await perform(replay.waitFor("Cancelled"));
+  await perform(Effect.sleep("200 millis"));
+  assert.equal(timings.length - timedBefore, 2, "two pastes, two timings, and none for the tap");
 });
 
 const withSettings = (
@@ -157,7 +166,11 @@ test("a tap followed by an ordinary hold ends when the key is released, with you
   const [, clip] = clips;
   assert.ok(clip);
   const understand = { written: "UNDERSTAND", heard: ["understand"] };
-  const shouting = await fakeChat((said) => said.toUpperCase());
+  const shouting = await fakeChat(async (said) => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return said.toUpperCase();
+  });
+  const timedBefore = timings.length;
   const scenario = Effect.gen(function* () {
     yield* replay.tapThenHold(clip, "RightShift");
     const pasted = yield* pastesClip(clip);
@@ -175,6 +188,17 @@ test("a tap followed by an ordinary hold ends when the key is released, with you
       "the model is woken on the press",
     );
     assert.equal(shouting.chats().length, 1, "one dictation asks the model once");
+    const timed = timings.slice(timedBefore);
+    assert.equal(timed.length, 1, `one pasted dictation is timed once: ${JSON.stringify(timed)}`);
+    const [timing] = timed;
+    assert.ok(
+      timing && timing.polishMs >= 30,
+      `the model's time is counted as polish: ${JSON.stringify(timing)}`,
+    );
+    assert.ok(
+      timing.totalMs >= timing.recognitionMs + timing.cleanupMs + timing.polishMs + timing.pasteMs,
+      `the time after release covers every part: ${JSON.stringify(timing)}`,
+    );
   } finally {
     await shouting.close();
   }

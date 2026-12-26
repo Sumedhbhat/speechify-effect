@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { Entry, Settings, SettingsChanges } from "./library.ts";
 import { Term, Vocabulary } from "./text/terms.ts";
+import { Timing } from "./timing.ts";
 import { Transcript } from "./transcript.ts";
 
 export const Event = Schema.TaggedUnion({
@@ -11,6 +12,7 @@ export const Event = Schema.TaggedUnion({
   Polishing: { dictation: Schema.Int },
   Finished: { text: Schema.String, dictation: Schema.Int },
   Unpolished: { reason: Schema.String, dictation: Schema.Int },
+  Timed: { timing: Timing, dictation: Schema.Int },
   Cancelled: { dictation: Schema.Int },
   Failed: { message: Schema.String },
   SettingsChanged: { settings: Settings },

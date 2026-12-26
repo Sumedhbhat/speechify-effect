@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from "effect";
 import { Chat, type ModelServer } from "../chat.ts";
 import { TextProblem } from "../errors.ts";
+import { polishStage, spans, stageAttribute } from "../timing.ts";
 import { systemPrompt } from "./polish/prompt.ts";
 import { vet } from "./polish/vetting.ts";
 import { removeFillers } from "./rules/fillers.ts";
@@ -28,13 +29,21 @@ export const rule =
   (text, { terms }) =>
     Effect.sync(() => apply(text, spellingsOf(terms)));
 
-export const ruleStages: ReadonlyArray<TextStage> = [
-  rule(removeFillers),
-  rule(collapseRepeats),
-  rule(tidy),
+export interface NamedStage {
+  readonly name: string;
+  readonly run: TextStage;
+}
+
+export const ruleStages: ReadonlyArray<NamedStage> = [
+  { name: "fillers", run: rule(removeFillers) },
+  { name: "repeats", run: rule(collapseRepeats) },
+  { name: "tidy", run: rule(tidy) },
 ];
 
-const respelling: TextStage = (text, { terms }) => Effect.sync(() => respell(terms)(text));
+const respelling: NamedStage = {
+  name: "vocabulary",
+  run: (text, { terms }) => Effect.sync(() => respell(terms)(text)),
+};
 
 const coresMatching = (text: string, core: string) =>
   text
@@ -80,13 +89,14 @@ const polishing =
   };
 
 const stagesFor = (
-  rules: ReadonlyArray<TextStage>,
-  polish: TextStage,
+  rules: ReadonlyArray<NamedStage>,
+  polish: NamedStage,
   { cleanup, terms }: TextChoices,
 ) => [...(terms.length > 0 ? [respelling] : []), ...(cleanup ? rules : []), polish];
 
-const applyStage = (choices: TextChoices) => (cleaned: Cleaned, stage: TextStage) =>
-  stage(cleaned.text, choices).pipe(
+const applyStage = (choices: TextChoices) => (cleaned: Cleaned, stage: NamedStage) =>
+  stage.run(cleaned.text, choices).pipe(
+    Effect.withSpan(spans.stage, { attributes: { [stageAttribute]: stage.name } }),
     Effect.map((text): Cleaned => ({ ...cleaned, text })),
     Effect.catch((problem) =>
       Effect.succeed({ ...cleaned, problems: [...cleaned.problems, problem.message] }),
@@ -99,11 +109,11 @@ export class TextPipeline extends Context.Service<
     readonly clean: (text: string, choices: TextChoices) => Effect.Effect<Cleaned>;
   }
 >()("@speechify/core/TextPipeline") {
-  static from = (rules: ReadonlyArray<TextStage>) =>
+  static from = (rules: ReadonlyArray<NamedStage>) =>
     Layer.effect(
       TextPipeline,
       Effect.gen(function* () {
-        const polish = polishing(yield* Chat);
+        const polish: NamedStage = { name: polishStage, run: polishing(yield* Chat) };
         return {
           clean: (text: string, choices: TextChoices) =>
             Effect.reduce(

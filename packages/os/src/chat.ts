@@ -5,6 +5,7 @@ import {
   PlatformError,
   refusalFor,
   serverAddress,
+  shownAddress,
   speaksOpenAi,
 } from "@speechify/core";
 import { Effect, Layer, Ref } from "effect";
@@ -40,15 +41,17 @@ const post = (server: ModelServer, path: string, body: unknown) => {
       new PlatformError({
         message:
           cause instanceof Error && cause.message.startsWith("answered")
-            ? `the language model at ${where} ${cause.message}`
-            : explain(where, cause),
+            ? `the language model at ${shownAddress(server)} ${cause.message}`
+            : explain(shownAddress(server), cause),
       }),
   }).pipe(
     Effect.flatMap((text) =>
       Effect.try({
         try: () => JSON.parse(text) as unknown,
         catch: () =>
-          new PlatformError({ message: `the language model at ${where} didn't answer in JSON` }),
+          new PlatformError({
+            message: `the language model at ${shownAddress(server)} didn't answer in JSON`,
+          }),
       }),
     ),
   );

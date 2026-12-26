@@ -232,3 +232,8 @@ nav button[aria-current="page"] {
 .notice {
   color: var(--muted);
 }
+
+.speed {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
