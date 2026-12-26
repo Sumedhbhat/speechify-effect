@@ -18,7 +18,11 @@ export class Keys extends Context.Service<
   Keys,
   {
     readonly missing: Effect.Effect<Option.Option<Permission>, PlatformError>;
-    readonly listen: Effect.Effect<Stream.Stream<KeyEvent>, PlatformError, Scope.Scope>;
+    readonly listen: Effect.Effect<
+      Stream.Stream<KeyEvent, PlatformError>,
+      PlatformError,
+      Scope.Scope
+    >;
   }
 >()("@speechify/core/Keys") {}
 

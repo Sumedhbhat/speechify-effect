@@ -20,6 +20,7 @@ import {
   Option,
   Queue,
   Ref,
+  Schedule,
   Scope,
   Stream,
 } from "effect";
@@ -114,6 +115,24 @@ export interface MachineOptions {
   readonly withoutAccessibility?: boolean;
 }
 
+const accessibilityOff = new PlatformError({
+  message: "Accessibility is off",
+  permission: "Accessibility",
+});
+
+const untilRevoked = (events: Queue.Queue<KeyEvent, Cause.Done>, allowed: Ref.Ref<boolean>) =>
+  Stream.merge(
+    Stream.fromQueue(events),
+    Stream.drain(
+      Stream.fromEffect(
+        Ref.get(allowed).pipe(
+          Effect.repeat({ schedule: Schedule.spaced("50 millis"), while: (yes) => yes }),
+          Effect.andThen(Effect.fail(accessibilityOff)),
+        ),
+      ),
+    ),
+  );
+
 const keysFrom = (
   events: Queue.Queue<KeyEvent, Cause.Done>,
   keysFail: string | undefined,
@@ -125,11 +144,7 @@ const keysFrom = (
           yes ? Option.none() : Option.some("Accessibility" as const),
         ),
         listen: Effect.flatMap(Ref.get(allowed), (yes) =>
-          yes
-            ? Effect.succeed(Stream.fromQueue(events))
-            : Effect.fail(
-                new PlatformError({ message: "Accessibility is off", permission: "Accessibility" }),
-              ),
+          yes ? Effect.succeed(untilRevoked(events, allowed)) : Effect.fail(accessibilityOff),
         ),
       })
     : Layer.effect(Keys, Effect.fail(new PlatformError({ message: keysFail })));
@@ -234,7 +249,7 @@ export const makeMachine = (options: MachineOptions) =>
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
       closedWithKeyDown: Ref.get(closedWithKeyDown),
-      allowAccessibility: Ref.set(accessibility, true),
+      setAccessibility: (allowed: boolean) => Ref.set(accessibility, allowed),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,

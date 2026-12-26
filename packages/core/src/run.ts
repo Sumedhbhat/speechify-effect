@@ -65,7 +65,14 @@ export const run = Effect.gen(function* () {
       if (action._tag === "Cancel") yield* end("cancel");
     });
 
-  const events = yield* listenWhenAllowed;
-  yield* feedback.report({ _tag: "Ready" });
-  yield* Stream.runForEach(events, handle);
+  const listening = Effect.gen(function* () {
+    const events = yield* listenWhenAllowed;
+    yield* feedback.report({ _tag: "Ready" });
+    yield* Stream.runForEach(events, handle);
+  }).pipe(Effect.scoped);
+
+  yield* listening.pipe(
+    Effect.tapError(() => Effect.andThen(end("cancel"), Ref.set(trigger, idle))),
+    Effect.retry({ while: (error) => error.permission !== undefined }),
+  );
 }).pipe(Effect.scoped);

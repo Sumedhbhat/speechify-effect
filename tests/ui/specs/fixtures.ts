@@ -11,6 +11,12 @@ const { version } = JSON.parse(
 
 const coverageDir = process.env.SPEECHIFY_BROWSER_COVERAGE;
 
+interface Exit {
+  readonly status: string;
+  readonly lines: ReadonlyArray<string>;
+  readonly log: string;
+}
+
 interface WindowOptions {
   readonly page?: Page;
   readonly path?: string;
@@ -18,11 +24,8 @@ interface WindowOptions {
   readonly holdReplay?: boolean;
   readonly installed?: string;
   readonly updater?: Updater["Service"];
-  readonly exit?: {
-    readonly status: string;
-    readonly lines: ReadonlyArray<string>;
-    readonly log: string;
-  };
+  readonly exit?: Exit;
+  readonly crashedBefore?: Exit;
 }
 
 const isSnapshot = (line: string) => (JSON.parse(line) as { _tag: string })._tag === "Snapshot";
@@ -76,6 +79,7 @@ const connect = async (
     installed = version,
     updater,
     exit,
+    crashedBefore,
   }: WindowOptions,
 ) => {
   let attached = false;
@@ -95,6 +99,11 @@ const connect = async (
     speechifyVersion: installed,
   });
   await page.addInitScript({ path: shellScript });
+  if (crashedBefore)
+    await page.addInitScript(
+      (exited) => Object.assign(window, { speechifyExited: exited }),
+      crashedBefore,
+    );
   await page.goto(path);
   await page.locator('main[data-connected="true"]').waitFor();
   return {

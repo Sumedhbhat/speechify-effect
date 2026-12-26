@@ -251,7 +251,8 @@ export const startApp = async (options: AppOptions = {}) => {
     pastesSoFar: () => perform(machine.pastesSoFar),
     closedWithKeyDown: () => perform(machine.closedWithKeyDown),
     finishDownload: () => perform(machine.finishDownload),
-    allowAccessibility: () => perform(machine.allowAccessibility),
+    allowAccessibility: () => perform(machine.setAccessibility(true)),
+    revokeAccessibility: () => perform(machine.setAccessibility(false)),
     close,
   };
 };

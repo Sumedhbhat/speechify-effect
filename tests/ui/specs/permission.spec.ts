@@ -30,6 +30,13 @@ test("without Accessibility the window asks for it on every page and carries on 
   await expect(asking).toHaveCount(0);
   await app.hold(clips[0]!);
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
+  await app.revokeAccessibility();
+  await expect(page.getByRole("heading")).toHaveText("Waiting for permission");
+  await expect(asking).toBeVisible();
+  await app.allowAccessibility();
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await app.hold(clips[1]!);
+  await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
 });
 
 test("a microphone the system refuses is an error on History with a way to fix it", async ({

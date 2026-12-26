@@ -2,6 +2,7 @@ use crate::process::{Process, start};
 use std::collections::VecDeque;
 use std::process::Command;
 use std::sync::mpsc::channel;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -64,6 +65,9 @@ fn keep_log(stderr: impl std::io::Read, dir: &std::path::Path) -> Vec<String> {
     last.into()
 }
 
+#[derive(Default)]
+pub struct Exited(Mutex<Option<serde_json::Value>>);
+
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
     let data = app.path().app_data_dir()?;
     let models = data.join("models");
@@ -73,6 +77,7 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
             .env("SPEECHIFY_DATA", &data),
     )?;
     app.manage(process);
+    app.manage(Exited::default());
     let log = data.join(LOG);
     let (last_lines, has_last_lines) = channel();
     std::thread::spawn(move || {
@@ -91,6 +96,9 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
             "lines": lines,
             "log": log,
         });
+        if let Some(exited) = app.try_state::<Exited>() {
+            *exited.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(exit.clone());
+        }
         let _ = app.emit(EXIT, exit);
     });
     Ok(())
@@ -143,16 +151,29 @@ pub fn send(process: State<'_, Process>, line: String) -> Result<(), String> {
     process.send(&line)
 }
 
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]
+pub fn sidecar_exit(exited: State<'_, Exited>) -> Option<serde_json::Value> {
+    exited.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{LAST_LINES, LOG, keep_log};
+    use crate::process::start;
+    use std::process::Command;
 
     #[test]
-    fn the_log_keeps_every_line_and_hands_back_the_last_ones() {
+    fn a_crashing_sidecar_leaves_its_whole_log_and_hands_back_the_last_lines() {
         let dir = std::env::temp_dir().join(format!("speechify-log-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a temporary folder");
-        let written: Vec<String> = (0..LAST_LINES + 5).map(|n| format!("line {n}")).collect();
-        let last = keep_log(written.join("\n").as_bytes(), &dir);
+        let count = LAST_LINES + 5;
+        let crash = format!("for (let n = 0; n < {count}; n++) console.error(`line ${{n}}`); process.abort()");
+        let (_process, output, stderr) = start(Command::new("node").args(["-e", &crash])).expect("node starts");
+        let last = keep_log(stderr, &dir);
+        let status = output.forward(|_| {}).expect("the crash is seen");
+        assert!(!status.success());
+        let written: Vec<String> = (0..count).map(|n| format!("line {n}")).collect();
         assert_eq!(last, written[5..]);
         let kept = std::fs::read_to_string(dir.join(LOG)).expect("the log is written");
         assert_eq!(kept.lines().collect::<Vec<_>>(), written);

@@ -82,6 +82,13 @@ test("a failure while starting stops the app, and the program exiting shows its 
   const log = other.getByRole("region", { name: "Log" });
   await expect(log).toContainText(crashed.lines[0]!);
   await expect(log).toContainText(`The full log is in ${crashed.log}`);
+  const opened = await page.context().newPage();
+  await openWindow(app, { page: opened, crashedBefore: crashed });
+  await showStatus(opened);
+  await expect(opened.getByRole("alert")).toHaveText(
+    "The dictation program stopped (signal: 6 (SIGABRT)).",
+  );
+  await expect(opened.getByRole("region", { name: "Log" })).toContainText(crashed.lines[0]!);
 });
 
 test("polishing shows while the model works, and a refused polish is a notice", async ({

@@ -1,10 +1,11 @@
-import { type Command, type Message, MessageLine } from "@speechify/core";
-import { Schema } from "effect";
+import { type Command, type Event, type Message, MessageLine } from "@speechify/core";
+import { modelPath } from "@speechify/harness";
+import { Effect, Schema } from "effect";
 import assert from "node:assert/strict";
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -13,10 +14,13 @@ const program = fileURLToPath(new URL("../../../apps/sidecar/src/main.ts", impor
 const decodeLine = Schema.decodeUnknownSync(MessageLine);
 const deadlineMillis = 15_000;
 
-const startSidecar = (data: string): ChildProcessWithoutNullStreams => {
+const startSidecar = (
+  data: string,
+  models = join(data, "models"),
+): ChildProcessWithoutNullStreams => {
   const { DISPLAY: _display, WAYLAND_DISPLAY: _wayland, ...env } = process.env;
   return spawn(process.execPath, [program], {
-    env: { ...env, SPEECHIFY_DATA: data, SPEECHIFY_MODELS: join(data, "models") },
+    env: { ...env, SPEECHIFY_DATA: data, SPEECHIFY_MODELS: models },
   });
 };
 
@@ -111,37 +115,67 @@ test(
 );
 
 const onMac = { skip: process.platform !== "darwin" && "needs macOS" };
+const settleMillis = 120_000;
 const outlivesTheHook = 3_000;
 
+type Seen = (events: ReadonlyArray<Event>) => boolean;
+
+const settled: Seen = (events) => {
+  const loaded = events.findIndex((event) => event._tag === "Loading");
+  return events.some(
+    (event, at) =>
+      event._tag === "Ready" ||
+      event._tag === "Failed" ||
+      (event._tag === "NeedsPermission" && loaded >= 0 && at > loaded),
+  );
+};
+
+const until = (seen: () => boolean) =>
+  new Promise<void>((resolve, reject) => {
+    const began = Date.now();
+    const poll = setInterval(() => {
+      if (!seen() && Date.now() - began < settleMillis) return;
+      clearInterval(poll);
+      if (seen()) resolve();
+      else reject(new Error("the sidecar neither got ready nor asked for Accessibility"));
+    }, 100);
+  });
+
 test(
-  "on a Mac the sidecar checks Accessibility before reading keys and stays alive to answer",
+  "on a Mac the sidecar is ready only with Accessibility, never crashes without it, and keeps answering",
   onMac,
   async () => {
     const data = mkdtempSync(join(tmpdir(), "speechify-mac-"));
-    const sidecar = startSidecar(data);
+    const models = dirname(await Effect.runPromise(modelPath));
+    const sidecar = startSidecar(data, models);
     const messages: Array<Message> = [];
+    const events = () =>
+      messages.flatMap((message) => (message._tag === "Numbered" ? [message.event] : []));
     const reading = readAllLines(sidecar, (message) => messages.push(message));
     try {
+      await until(
+        () => settled(events()) || sidecar.exitCode !== null || sidecar.signalCode !== null,
+      );
+      await new Promise((resolve) => setTimeout(resolve, outlivesTheHook));
       sidecar.stdin.write(
         `${JSON.stringify({ _tag: "AddTerm", id: "add", term: { written: "Priya", heard: [] } })}\n`,
       );
-      await new Promise((resolve) => setTimeout(resolve, outlivesTheHook));
+      await until(() =>
+        messages.some((message) => message._tag === "Answer" && message.id === "add"),
+      );
       sidecar.stdin.end();
       await withinDeadline(Promise.all([reading, exited(sidecar)]), sidecar);
     } finally {
       if (sidecar.exitCode === null && sidecar.signalCode === null) sidecar.kill("SIGKILL");
     }
-    assert.equal(sidecar.signalCode, null);
-    assert.equal(sidecar.exitCode, 0);
-    assert.ok(messages.some((message) => message._tag === "Answer" && message.id === "add"));
-    const events = messages.flatMap((message) =>
-      message._tag === "Numbered" ? [message.event] : [],
-    );
-    const waiting = events.some(
+    const seen = events();
+    assert.equal(sidecar.signalCode, null, JSON.stringify(seen));
+    assert.equal(sidecar.exitCode, 0, JSON.stringify(seen));
+    assert.ok(!seen.some((event) => event._tag === "Failed"), JSON.stringify(seen));
+    const waiting = seen.some(
       (event) => event._tag === "NeedsPermission" && event.permission === "Accessibility",
     );
-    const started = events.some((event) => event._tag === "Loading");
-    assert.ok(waiting || started, JSON.stringify(events));
-    assert.ok(!events.some((event) => event._tag === "Failed"), JSON.stringify(events));
+    const ready = seen.some((event) => event._tag === "Ready");
+    assert.ok(waiting !== ready, JSON.stringify(seen));
   },
 );

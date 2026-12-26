@@ -56,10 +56,11 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       const { permission: _permission, ...rest } = remembered;
       return { ...rest, status: event };
     }
-    case "Failed":
-      return remembered.status?._tag === "Ready"
-        ? { ...remembered, failure: event }
-        : { ...remembered, status: event };
+    case "Failed": {
+      if (remembered.status?._tag === "Ready") return { ...remembered, failure: event };
+      const { permission: _permission, ...rest } = remembered;
+      return { ...rest, status: event };
+    }
     default:
       return { ...remembered, status: event };
   }

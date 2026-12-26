@@ -98,14 +98,17 @@ export const next = (status: Status, event: Event): Status => {
     }
     case "Cancelled":
       return ended(status, event.dictation);
-    case "Failed":
+    case "Failed": {
+      const settled = settledPhases.includes(status.phase);
+      const { permission: _permission, ...stoppedWaiting } = rest;
       return {
-        ...rest,
-        phase: settledPhases.includes(status.phase) ? "ready" : "failed",
+        ...(settled ? rest : stoppedWaiting),
+        phase: settled ? "ready" : "failed",
         error: event.permission
           ? { message: event.message, permission: event.permission }
           : { message: event.message },
       };
+    }
   }
 };
 
@@ -114,9 +117,12 @@ const stopMessage = (exit: Exit) =>
     ? `The dictation program stopped (${exit.status}).`
     : "The dictation program stopped.";
 
-export const stopped = ({ live: _live, ...status }: Status, exit: Exit): Status => ({
+export const stopped = (
+  { live: _live, permission: _permission, ...status }: Status,
+  exit: Exit,
+): Status => ({
   ...status,
   phase: "failed",
-  error: status.error ?? { message: stopMessage(exit) },
+  error: { message: stopMessage(exit) },
   log: { lines: exit.lines ?? [], ...(exit.log ? { file: exit.log } : {}) },
 });

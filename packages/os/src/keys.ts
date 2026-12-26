@@ -1,5 +1,5 @@
 import { describe, type Key, type KeyEvent, Keys, PlatformError } from "@speechify/core";
-import { Effect, Layer, Option, Queue, Stream } from "effect";
+import { Duration, Effect, Layer, Option, Queue, Schedule, Stream } from "effect";
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent } from "uiohook-napi";
 import { needsAccessibility, trusted, trustedAsking } from "./accessibility.ts";
 
@@ -39,18 +39,29 @@ const startHook = Effect.gen(function* () {
   });
 });
 
+const stillTrusted = Schedule.spaced(Duration.seconds(1));
+
+const untilRevoked = trusted.pipe(
+  Effect.repeat({ schedule: stillTrusted, while: (allowed) => allowed }),
+  Effect.andThen(Effect.fail(needsAccessibility("hear the dictation key"))),
+);
+
 const listen = Effect.gen(function* () {
+  yield* Effect.acquireRelease(startHook, () => Effect.sync(() => uIOhook.stop()));
   const queue = yield* Queue.unbounded<KeyEvent>();
   const { onDown, onUp } = handlers(queue);
-  uIOhook.on("keydown", onDown).on("keyup", onUp);
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      uIOhook.off("keydown", onDown);
-      uIOhook.off("keyup", onUp);
-    }),
+  yield* Effect.acquireRelease(
+    Effect.sync(() => uIOhook.on("keydown", onDown).on("keyup", onUp)),
+    () =>
+      Effect.sync(() => {
+        uIOhook.off("keydown", onDown);
+        uIOhook.off("keyup", onUp);
+      }),
   );
-  yield* Effect.acquireRelease(startHook, () => Effect.sync(() => uIOhook.stop()));
-  return Stream.fromQueue(queue);
+  const events = Stream.fromQueue(queue);
+  return process.platform === "darwin"
+    ? Stream.merge(events, Stream.drain(Stream.fromEffect(untilRevoked)))
+    : events;
 });
 
 export const KeysLive = Layer.effect(
