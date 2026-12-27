@@ -32,6 +32,7 @@ export interface Status {
   readonly terms?: ReadonlyArray<Term>;
   readonly saved: number;
   readonly permissions?: ReadonlyArray<PermissionState>;
+  readonly keysLost?: string;
   readonly log?: Log;
 }
 
@@ -52,6 +53,9 @@ export interface Exit {
 }
 
 export const initial: Status = { phase: "starting", saved: 0 };
+
+const cannotHear = "Speechify can’t hear the dictation key.";
+const keepsTrying = "It keeps trying; if this stays, quit Speechify and open it again.";
 
 const settledPhases: ReadonlyArray<Phase> = ["ready", "listening", "polishing"];
 
@@ -86,6 +90,7 @@ export const next = (status: Status, event: Event): Status => {
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
   if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
   if (event._tag === "PermissionsChanged") return permissionsChanged(status, event.permissions);
+  if (event._tag === "KeysLost") return { ...status, keysLost: event.message };
   if (event._tag === "HistorySaved") return { ...status, saved: status.saved + 1 };
   if (event._tag === "Polishing")
     return later(status, event.dictation) ? status : { ...status, phase: "polishing" };
@@ -104,8 +109,10 @@ export const next = (status: Status, event: Event): Status => {
     }
     case "Loading":
       return { ...rest, phase: "loading" };
-    case "Ready":
-      return { ...rest, phase: "ready" };
+    case "Ready": {
+      const { keysLost: _keysLost, ...hearing } = rest;
+      return { ...hearing, phase: "ready" };
+    }
     case "Heard":
       return heard(status, event);
     case "Finished": {
@@ -133,7 +140,7 @@ const stopMessage = (exit: Exit) =>
     : "The dictation program stopped.";
 
 export const stopped = (
-  { live: _live, permissions: _permissions, ...status }: Status,
+  { live: _live, permissions: _permissions, keysLost: _keysLost, ...status }: Status,
   exit: Exit,
 ): Status => ({
   ...status,
@@ -141,3 +148,8 @@ export const stopped = (
   error: { message: stopMessage(exit) },
   log: { lines: exit.lines ?? [], ...(exit.log ? { file: exit.log } : {}) },
 });
+
+export const problems = ({ keysLost, error }: Status): ReadonlyArray<Problem> => [
+  ...(keysLost === undefined ? [] : [{ message: `${cannotHear} ${keysLost} ${keepsTrying}` }]),
+  ...(error ? [error] : []),
+];

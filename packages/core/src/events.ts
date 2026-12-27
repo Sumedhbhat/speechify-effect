@@ -10,6 +10,7 @@ export const Event = Schema.TaggedUnion({
   Downloading: { received: Schema.Number, total: Schema.Number },
   Loading: {},
   Ready: {},
+  KeysLost: { message: Schema.String },
   Heard: { text: Transcript, dictation: Schema.Int },
   Polishing: { dictation: Schema.Int },
   Finished: { text: Schema.String, dictation: Schema.Int },

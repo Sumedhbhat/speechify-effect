@@ -1,5 +1,5 @@
 import { type Permission, Permissions } from "@speechify/core";
-import { Effect, Layer } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import { askForAccessibility, trusted } from "./accessibility.ts";
 import { privacyPage } from "./mac.ts";
 import { askForMicrophone, microphoneAccess } from "./microphoneAccess.ts";
@@ -25,9 +25,15 @@ const checkOnMac = Effect.gen(function* () {
 const askOnMac = (permission: Permission) =>
   permission === "Accessibility" ? askForAccessibility : askForMicrophone;
 
-export const PermissionsLive = Layer.succeed(
-  Permissions,
+const sharedFor = Duration.millis(500);
+
+export const PermissionsLive =
   process.platform === "darwin"
-    ? { check: checkOnMac, ask: askOnMac }
-    : { check: Effect.succeed([]), ask: () => Effect.void },
-);
+    ? Layer.effect(
+        Permissions,
+        Effect.map(Effect.cachedWithTTL(checkOnMac, sharedFor), (check) => ({
+          check,
+          ask: askOnMac,
+        })),
+      )
+    : Layer.succeed(Permissions, { check: Effect.succeed([]), ask: () => Effect.void });

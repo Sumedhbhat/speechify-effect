@@ -116,24 +116,6 @@ export interface MachineOptions {
   readonly without?: ReadonlyArray<Permission>;
 }
 
-const accessibilityOff = new PlatformError({
-  message: "Accessibility is off",
-  permission: "Accessibility",
-});
-
-const untilRevoked = (events: Queue.Queue<KeyEvent, Cause.Done>, allowed: Ref.Ref<boolean>) =>
-  Stream.merge(
-    Stream.fromQueue(events),
-    Stream.drain(
-      Stream.fromEffect(
-        Ref.get(allowed).pipe(
-          Effect.repeat({ schedule: Schedule.spaced("50 millis"), while: (yes) => yes }),
-          Effect.andThen(Effect.fail(accessibilityOff)),
-        ),
-      ),
-    ),
-  );
-
 const permissionsFrom = (
   allowed: Record<Permission, Ref.Ref<boolean>>,
   asked: Ref.Ref<ReadonlyArray<Permission>>,
@@ -157,15 +139,27 @@ const permissionsFrom = (
 const keysFrom = (
   events: Queue.Queue<KeyEvent, Cause.Done>,
   keysFail: string | undefined,
-  allowed: Ref.Ref<boolean>,
-) =>
-  keysFail === undefined
+  broken: Ref.Ref<Option.Option<string>>,
+) => {
+  const requireWorking = Effect.flatMap(
+    Ref.get(broken),
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: (message) => Effect.fail(new PlatformError({ message })),
+    }),
+  );
+  const untilBroken = requireWorking.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("50 millis") }),
+  );
+  return keysFail === undefined
     ? Layer.succeed(Keys, {
-        listen: Effect.flatMap(Ref.get(allowed), (yes) =>
-          yes ? Effect.succeed(untilRevoked(events, allowed)) : Effect.fail(accessibilityOff),
+        listen: Effect.as(
+          requireWorking,
+          Stream.merge(Stream.fromQueue(events), Stream.drain(Stream.fromEffect(untilBroken))),
         ),
       })
     : Layer.effect(Keys, Effect.fail(new PlatformError({ message: keysFail })));
+};
 
 const modelsWith = (download: Option.Option<Deferred.Deferred<void>>) =>
   Layer.succeed(Models, {
@@ -194,6 +188,7 @@ export const makeMachine = (options: MachineOptions) =>
       Accessibility: yield* Ref.make(!options.without?.includes("Accessibility")),
       Microphone: yield* Ref.make(!options.without?.includes("Microphone")),
     };
+    const keysBroken = yield* Ref.make(Option.none<string>());
     const asked = yield* Ref.make<ReadonlyArray<Permission>>([]);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
@@ -232,7 +227,7 @@ export const makeMachine = (options: MachineOptions) =>
     });
 
     const layer = Layer.mergeAll(
-      keysFrom(keyEvents, options.keysFail, allowed.Accessibility),
+      keysFrom(keyEvents, options.keysFail, keysBroken),
       microphone,
       paste,
       modelsWith(download),
@@ -274,6 +269,8 @@ export const makeMachine = (options: MachineOptions) =>
       permissions: permissionsFrom(allowed, asked),
       setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
       asked: Ref.get(asked),
+      breakKeys: (message: string | undefined) =>
+        Ref.set(keysBroken, Option.fromNullishOr(message)),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,

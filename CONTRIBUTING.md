@@ -144,16 +144,17 @@ ollama pull gemma3:4b
 
 ## If something goes wrong
 
-| What you see                                                                                     | What to do                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                                 |
-| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server.        |
-| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                                 |
-| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                 |
-| The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver. |
-| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                               |
-| `Waiting for permission` on macOS, or `Accessibility API is disabled!` in `speechify.log`        | Turn Speechify (or your terminal) on in System Settings → Privacy & Security → Accessibility. Speechify starts listening for the key by itself.       |
-| `Speechify stopped` with log lines under it                                                      | The lines are the end of `speechify.log` in the app's data folder; the window shows where. Include them when you report the problem.                  |
+| What you see                                                                                     | What to do                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                                       |
+| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server.              |
+| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                                       |
+| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                       |
+| The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver.       |
+| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                                     |
+| A screen saying `Speechify needs your permission` on macOS                                       | Choose **Allow** and turn Speechify (or your terminal, when you run from source) on in System Settings. If it is already on, turn it off and on again.      |
+| `Speechify can’t hear the dictation key`                                                         | The system stopped the key listener. Speechify tries again every second; if the message stays, quit it and open it again. The reason is in `speechify.log`. |
+| `Speechify stopped` with log lines under it                                                      | The lines are the end of `speechify.log` in the app's data folder; the window shows where. Include them when you report the problem.                        |
 
 ## Keep this guide true
 

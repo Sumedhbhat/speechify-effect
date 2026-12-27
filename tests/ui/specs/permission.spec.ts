@@ -23,6 +23,8 @@ test("a missing permission covers the whole window, comes forward and goes away 
   await expect(accessibility).toContainText("System Settings → Privacy & Security → Accessibility");
   await app.allow("Accessibility");
   await expect(accessibility).toContainText("Allowed");
+  await expect(screen.getByRole("status")).toContainText("Still waiting for Microphone.");
+  await expect(screen).toBeFocused();
   await expect.poll(() => window.timesShown()).toBe(2);
   await expect(screen).toBeVisible();
 
@@ -40,6 +42,7 @@ test("a missing permission covers the whole window, comes forward and goes away 
 
   await app.allow("Microphone");
   await expect(screen).toHaveCount(0);
+  await expect(page.locator("main")).toBeFocused();
   await page.getByRole("button", { name: "Status" }).click();
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
   await app.hold(clips[0]!);
@@ -65,6 +68,52 @@ test("a permission taken away while Speechify runs covers the window until it is
   expect(await window.timesShown()).toBe(4);
   await app.waitFor("Ready");
   await page.getByRole("button", { name: "Status" }).click();
+  await app.hold(clips[1]!);
+  await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
+});
+
+test("losing a permission mid-dictation stops it and pastes nothing", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await app.waitFor("Ready");
+  for (const permission of ["Microphone", "Accessibility"] as const) {
+    const release = await app.pressAndHold(clips[0]!);
+    await app.revoke(permission);
+    await app.waitFor("Cancelled");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await release();
+    await app.allow(permission);
+    await app.waitFor("Ready");
+  }
+  expect(await app.pastesSoFar()).toEqual([]);
+});
+
+test("a key listener that dies is an error in front of you until it works again", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  const window = await openWindow(app);
+  await app.waitFor("Ready");
+  await app.breakKeys("The listener is off.");
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveText(/^Speechify can’t hear the dictation key. The listener is off./);
+  await expect.poll(() => window.timesShown()).toBe(1);
+  const later = await page.context().newPage();
+  await openWindow(app, { page: later });
+  await expect(later.getByRole("alert")).toContainText("The listener is off.");
+  await later.close();
+  await page.getByRole("button", { name: "Status" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Can’t hear the dictation key");
+  await app.breakKeys(undefined);
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await expect(alert).toHaveCount(0);
+  expect(await window.timesShown()).toBe(1);
   await app.hold(clips[1]!);
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
 });

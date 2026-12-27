@@ -5,6 +5,7 @@ export interface Remembered {
   readonly seq: number;
   readonly status?: Event;
   readonly permissions?: Extract<Event, { _tag: "PermissionsChanged" }>;
+  readonly keysLost?: Event;
   readonly live?: Extract<Event, { _tag: "Heard" }>;
   readonly polishing?: Event;
   readonly finished?: Event;
@@ -61,6 +62,19 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       const fixed = nowAllowed(event.permissions, failure?.permission);
       return { ...rest, ...(failure && !fixed ? { failure } : {}), permissions: event };
     }
+    case "Ready": {
+      const {
+        live: _live,
+        polishing: _polishing,
+        notice: _notice,
+        failure: _failure,
+        keysLost: _keysLost,
+        ...rest
+      } = remembered;
+      return { ...rest, status: event };
+    }
+    case "KeysLost":
+      return { ...remembered, keysLost: event };
     case "Failed":
       return remembered.status?._tag === "Ready"
         ? { ...remembered, failure: event }
@@ -78,6 +92,7 @@ export const snapshot = (
     vocabulary,
     status,
     permissions,
+    keysLost,
     live,
     polishing,
     finished,
@@ -100,5 +115,6 @@ export const snapshot = (
     live,
     polishing,
     failure,
+    keysLost,
   ].filter((event) => event !== undefined),
 });

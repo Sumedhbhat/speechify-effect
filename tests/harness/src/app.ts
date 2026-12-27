@@ -255,6 +255,7 @@ export const startApp = async (options: AppOptions = {}) => {
     finishDownload: () => perform(machine.finishDownload),
     allow: (permission: Permission) => perform(machine.setAllowed(permission, true)),
     revoke: (permission: Permission) => perform(machine.setAllowed(permission, false)),
+    breakKeys: (message: string | undefined) => perform(machine.breakKeys(message)),
     asked: () => perform(machine.asked),
     close,
   };

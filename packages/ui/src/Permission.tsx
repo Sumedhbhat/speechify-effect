@@ -25,8 +25,9 @@ const Row = ({ state }: { readonly state: PermissionState }) => {
   const { permission, allowed, asksInPlace, page } = state;
   const { error, run } = useAttempt(async () => {
     if (asksInPlace) return askPermission(permission);
-    await askPermission(permission).catch(() => undefined);
+    const asked = await Promise.allSettled([askPermission(permission)]);
     await openSettings(permission);
+    for (const result of asked) if (result.status === "rejected") throw result.reason;
   });
   return (
     <li aria-label={permission} data-allowed={allowed}>
@@ -58,11 +59,17 @@ const Row = ({ state }: { readonly state: PermissionState }) => {
 
 export const PermissionScreen = ({
   permissions,
+  problems,
 }: {
   readonly permissions: ReadonlyArray<PermissionState>;
+  readonly problems: ReadonlyArray<Shown>;
 }) => {
   const screen = useRef<HTMLElement>(null);
-  useEffect(() => screen.current?.focus(), []);
+  const missing = permissions.filter(({ allowed }) => !allowed).map(({ permission }) => permission);
+  const waiting = missing.join(" and ");
+  useEffect(() => {
+    if (waiting) screen.current?.focus();
+  }, [waiting]);
   return (
     <section
       ref={screen}
@@ -73,14 +80,19 @@ export const PermissionScreen = ({
       tabIndex={-1}
     >
       <h1 id="permission-title">Speechify needs your permission</h1>
-      <p>Dictation can’t work until macOS allows both of these.</p>
+      <p>Dictation can’t work until macOS allows all of these.</p>
       <ul>
         {permissions.map((state) => (
           <Row key={state.permission} state={state} />
         ))}
       </ul>
+      {problems.map(({ message }) => (
+        <p className="error" role="alert" key={message}>
+          {message}
+        </p>
+      ))}
       <p className="where" role="status">
-        Checking… this screen closes by itself once everything is allowed.
+        Still waiting for {waiting}. This screen closes by itself once it is allowed.
       </p>
     </section>
   );

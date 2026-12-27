@@ -80,6 +80,7 @@ progress {
 
 .app {
   align-content: start;
+  outline: none;
 }
 
 nav {

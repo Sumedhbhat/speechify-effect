@@ -1,5 +1,5 @@
-import { Deferred, Effect, Option, Ref, Stream } from "effect";
-import { listenWhenAllowed } from "./access.ts";
+import { Deferred, Effect, Option, Ref } from "effect";
+import { keepListening } from "./access.ts";
 import { Chat, type ModelServer } from "./chat.ts";
 import { failure } from "./errors.ts";
 import { dictate, type Ending } from "./dictate.ts";
@@ -17,6 +17,7 @@ export const run = Effect.gen(function* () {
   const library = yield* Library;
   const chat = yield* Chat;
   const unfinished = yield* Unfinished;
+  const outlivesListener = yield* Effect.scope;
   yield* Effect.forkScoped(recover(yield* unfinished.leftOver));
   const done = yield* Deferred.make<void>();
   yield* Deferred.succeed(done, undefined);
@@ -36,7 +37,7 @@ export const run = Effect.gen(function* () {
     const settings = yield* library.settings;
     const terms = yield* library.vocabulary;
     const polish = serverFor(settings);
-    if (polish) yield* Effect.forkScoped(Effect.ignore(chat.warm(polish)));
+    if (polish) yield* Effect.forkIn(Effect.ignore(chat.warm(polish)), outlivesListener);
     const released = yield* Deferred.make<Ending>();
     const turn = yield* Deferred.make<void>();
     const before = yield* Ref.getAndSet(lastTurn, turn);
@@ -46,7 +47,7 @@ export const run = Effect.gen(function* () {
     const endedEarly = forget(released);
     yield* dictate({ dictation, released, before, turn, choices, endedEarly }).pipe(
       Effect.catch((error) => Effect.andThen(forget(released), feedback.report(failure(error)))),
-      Effect.forkScoped,
+      Effect.forkIn(outlivesListener),
     );
   });
 
@@ -65,14 +66,5 @@ export const run = Effect.gen(function* () {
       if (action._tag === "Cancel") yield* end("cancel");
     });
 
-  const listening = Effect.gen(function* () {
-    const events = yield* listenWhenAllowed;
-    yield* feedback.report({ _tag: "Ready" });
-    yield* Stream.runForEach(events, handle);
-  }).pipe(Effect.scoped);
-
-  yield* listening.pipe(
-    Effect.tapError(() => Effect.andThen(end("cancel"), Ref.set(trigger, idle))),
-    Effect.retry({ while: (error) => error.permission !== undefined }),
-  );
+  yield* keepListening(handle, Effect.andThen(end("cancel"), Ref.set(trigger, idle)));
 }).pipe(Effect.scoped);
