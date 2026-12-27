@@ -84,6 +84,8 @@ bun run test
 
 The tests start Speechify's real program inside the test process, with the keyboard, microphone, clipboard and data folder swapped for test versions, so they need no microphone and never touch your settings. Dictation tests press a pretend key through eight recorded clips, feed them to the real model, and check the live text and the pasted text against the human transcripts. Playwright opens the real window in Chromium against the same program. The model is downloaded once into `.build/models`.
 
+Rust tests go in `apps/desktop/tests`, one file per module, never in a `#[cfg(test)]` block inside `src`. They reach the code through `src/lib.rs`, so a module that needs tests is declared there as `pub mod` instead of in `main.rs`.
+
 To see line coverage, which CI requires to be at least 85%:
 
 ```sh

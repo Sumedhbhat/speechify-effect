@@ -1,4 +1,4 @@
-use crate::process::{Process, start};
+use speechify_desktop::process::{Process, start};
 use std::process::Command;
 use tauri::{AppHandle, Emitter, Manager, State};
 
