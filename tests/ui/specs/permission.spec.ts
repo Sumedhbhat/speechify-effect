@@ -127,23 +127,59 @@ test("a key listener that dies pastes what you said, then is an error in front o
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
 });
 
-test("a key listener that opens and dies each time is an error, also from the start", async ({
+for (const how of [{ message: "It never opens." }, { message: "It opens and dies.", opens: true }])
+  test(`a key listener broken from the start is an error: ${how.message}`, async ({
+    page,
+    launch,
+    openWindow,
+  }) => {
+    const app = await launch({ holdDownload: true });
+    await openWindow(app);
+    await page.getByRole("button", { name: "Status" }).click();
+    await app.breakKeys(how);
+    await app.finishDownload();
+    await expect(page.getByRole("alert")).toContainText(how.message);
+    await expect(page.getByRole("heading")).toHaveText("Can’t hear the dictation key");
+    await app.breakKeys(undefined);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  });
+
+test("permissions that can't be checked are an error, not a yes", async ({
   page,
   launch,
   openWindow,
 }) => {
-  const app = await launch({ holdDownload: true });
+  const app = await launch({ checksFail: "No answer.", without: ["Microphone"] });
   await openWindow(app);
-  await page.getByRole("button", { name: "Status" }).click();
-  await app.breakKeys({ message: "It never opens." });
-  await app.finishDownload();
-  await expect(page.getByRole("alert")).toContainText("It never opens.");
-  await expect(page.getByRole("heading")).toHaveText("Can’t hear the dictation key");
-  await app.breakKeys(undefined);
+  await expect(page.getByRole("alert")).toContainText("No answer.");
+  expect(app.messages.some((sent) => JSON.stringify(sent).includes('"Ready"'))).toBe(false);
+  await app.repairChecks();
+  await expect(page.getByRole("dialog")).toContainText("Still waiting for Microphone.");
+  await app.allow("Microphone");
+  await app.waitFor("Ready");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
-  await app.breakKeys({ message: "It dies at once.", opens: true });
-  await expect(page.getByRole("alert")).toContainText("It dies at once.");
+});
+
+test("a failed paste stays an error after the key listener comes back", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await app.waitFor("Ready");
+  await app.failPastes("The clipboard is broken.");
+  const release = await app.pressAndHold(clips[0]!);
+  await app.breakKeys({ message: "The listener is off." });
+  expect(await app.failure()).toBe("The clipboard is broken.");
+  await app.breakKeys(undefined);
+  await app.waitFor("Ready");
+  await release();
+  await expect(page.getByRole("alert")).toHaveText("The clipboard is broken.");
+  const later = await page.context().newPage();
+  await openWindow(app, { page: later });
+  await expect(later.getByRole("alert")).toHaveText("The clipboard is broken.");
 });
 
 test("a microphone the system refuses is an error on History with a way to fix it", async ({

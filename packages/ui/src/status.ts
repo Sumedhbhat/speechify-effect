@@ -75,9 +75,10 @@ const heard = (status: Status, event: Extract<Event, { _tag: "Heard" }>): Status
 };
 
 const ready = (status: Status): Status => {
-  const { keysLost: _keysLost, error: _error, notice: _notice, ...rest } = status;
-  const dictating = status.phase === "listening" || status.phase === "polishing";
-  return dictating ? rest : { ...rest, phase: "ready" };
+  const { keysLost: _keysLost, ...settled } = status;
+  if (settledPhases.includes(status.phase)) return settled;
+  const { error: _error, ...rest } = settled;
+  return { ...rest, phase: "ready" };
 };
 
 const permissionsChanged = (
@@ -157,6 +158,8 @@ export const problems = ({ keysLost, error }: Status): ReadonlyArray<Problem> =>
   ...(keysLost === undefined ? [] : [{ message: `${cannotHear} ${keysLost} ${keepsTrying}` }]),
   ...(error ? [error] : []),
 ];
+
+export const dictating = ({ phase }: Status) => phase === "listening" || phase === "polishing";
 
 export const unheard = ({ keysLost, phase }: Status) =>
   keysLost !== undefined && (phase === "ready" || phase === "loading");

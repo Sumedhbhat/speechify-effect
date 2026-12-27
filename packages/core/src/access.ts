@@ -17,27 +17,35 @@ const same = (a: States, b: States) =>
     (state, at) => state.allowed === b[at]?.allowed && state.asksInPlace === b[at]?.asksInPlace,
   );
 
+const triesBeforeTelling = 3;
+
 export const watchPermissions = Effect.gen(function* () {
   const permissions = yield* Permissions;
   const feedback = yield* Feedback;
   const access = yield* SubscriptionRef.make<States | undefined>(undefined);
-  const look = Effect.gen(function* () {
-    const before = yield* SubscriptionRef.get(access);
-    const now = yield* permissions.check.pipe(
-      Effect.catch((error) =>
-        Effect.as(Effect.logWarning("could not check the permissions", error), before ?? []),
-      ),
-    );
-    if (before !== undefined && same(before, now)) return;
-    yield* SubscriptionRef.set(access, now);
-    if (!same(before ?? [], now))
-      yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });
-  });
+  const failures = yield* Ref.make(0);
+  const learn = (now: States) =>
+    Effect.gen(function* () {
+      yield* Ref.set(failures, 0);
+      const before = yield* SubscriptionRef.get(access);
+      if (before !== undefined && same(before, now)) return;
+      yield* SubscriptionRef.set(access, now);
+      if (!same(before ?? [], now))
+        yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });
+    });
+  const noteFailure = (error: PlatformError) =>
+    Effect.gen(function* () {
+      if ((yield* Ref.updateAndGet(failures, (count) => count + 1)) !== triesBeforeTelling) return;
+      yield* Effect.logWarning("could not check the permissions", error);
+      if ((yield* SubscriptionRef.get(access)) === undefined)
+        yield* feedback.report({ _tag: "KeysLost", message: error.message });
+    });
+  const look = permissions.check.pipe(Effect.flatMap(learn), Effect.catch(noteFailure));
   yield* Effect.forkScoped(Effect.repeat(look, { schedule: recheckAccess }));
   return access;
 });
 
-const missing = (states: States | undefined) => states?.find(({ allowed }) => !allowed);
+export const missing = (states: States | undefined) => states?.find(({ allowed }) => !allowed);
 
 const untilAllowed = Effect.gen(function* () {
   const access = yield* Access;
@@ -60,8 +68,8 @@ const untilRevoked = Effect.gen(function* () {
   );
 });
 
-const triesBeforeTelling = 3;
-const steadyAfter = Duration.seconds(3);
+const steadyAfter = Duration.seconds(5);
+const forgivenAfter = Duration.minutes(1);
 
 const alongside = <R>(work: Effect.Effect<void, PlatformError, R>) =>
   Stream.drain(Stream.fromEffect(work));
@@ -81,7 +89,7 @@ export const keepListening = <R>(
         yield* onLost(error);
         if (error.permission !== undefined) return;
         yield* Effect.logWarning("the dictation key could not be heard", error);
-        if ((yield* Ref.updateAndGet(failures, (count) => count + 1)) === triesBeforeTelling)
+        if ((yield* Ref.updateAndGet(failures, (count) => count + 1)) >= triesBeforeTelling)
           yield* feedback.report({ _tag: "KeysLost", message: error.message });
       });
     const handleWhileAllowed = (event: KeyEvent) =>
@@ -90,7 +98,9 @@ export const keepListening = <R>(
       );
     const steady = Effect.gen(function* () {
       yield* Effect.sleep(steadyAfter);
-      if ((yield* Ref.getAndSet(failures, 0)) >= triesBeforeTelling) yield* ready;
+      if ((yield* Ref.get(failures)) >= triesBeforeTelling) yield* ready;
+      yield* Effect.sleep(Duration.subtract(forgivenAfter, steadyAfter));
+      yield* Ref.set(failures, 0);
     });
     const listenOnce = Effect.gen(function* () {
       yield* untilAllowed;

@@ -63,7 +63,7 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...rest, ...(failure && !fixed ? { failure } : {}), permissions: event };
     }
     case "Ready": {
-      const { notice: _notice, failure: _failure, keysLost: _keysLost, ...rest } = remembered;
+      const { keysLost: _keysLost, ...rest } = remembered;
       return { ...rest, status: event };
     }
     case "KeysLost":

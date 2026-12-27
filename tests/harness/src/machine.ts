@@ -112,6 +112,7 @@ export const sharedRecognizer = Effect.promise(() => (recognizer ??= loadRecogni
 
 export interface MachineOptions {
   readonly keysFail?: string;
+  readonly checksFail?: string;
   readonly holdDownload?: boolean;
   readonly without?: ReadonlyArray<Permission>;
 }
@@ -119,6 +120,7 @@ export interface MachineOptions {
 const permissionsFrom = (
   allowed: Record<Permission, Ref.Ref<boolean>>,
   asked: Ref.Ref<ReadonlyArray<Permission>>,
+  uncheckable: Ref.Ref<Option.Option<string>>,
 ) => {
   const state = (permission: Permission) =>
     Effect.gen(function* () {
@@ -131,7 +133,13 @@ const permissionsFrom = (
       };
     });
   return Layer.succeed(Permissions, {
-    check: Effect.all([state("Accessibility"), state("Microphone")]),
+    check: Effect.flatMap(
+      Ref.get(uncheckable),
+      Option.match({
+        onNone: () => Effect.all([state("Accessibility"), state("Microphone")]),
+        onSome: (message) => Effect.fail(new PlatformError({ message })),
+      }),
+    ),
     ask: (permission) => Ref.update(asked, (before) => [...before, permission]),
   });
 };
@@ -197,6 +205,7 @@ export const makeMachine = (options: MachineOptions) =>
       Microphone: yield* Ref.make(!options.without?.includes("Microphone")),
     };
     const keysBroken = yield* Ref.make(Option.none<Break>());
+    const uncheckable = yield* Ref.make(Option.fromNullishOr(options.checksFail));
     const asked = yield* Ref.make<ReadonlyArray<Permission>>([]);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
@@ -274,9 +283,10 @@ export const makeMachine = (options: MachineOptions) =>
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
       closedWithKeyDown: Ref.get(closedWithKeyDown),
-      permissions: permissionsFrom(allowed, asked),
+      permissions: permissionsFrom(allowed, asked, uncheckable),
       setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
       asked: Ref.get(asked),
+      repairChecks: Ref.set(uncheckable, Option.none()),
       breakKeys: (how: Break | undefined) => Ref.set(keysBroken, Option.fromNullishOr(how)),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {

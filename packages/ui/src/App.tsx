@@ -8,7 +8,7 @@ import { Settings } from "./pages/Settings.tsx";
 import { Status } from "./pages/Status.tsx";
 import { Updates } from "./pages/Updates.tsx";
 import { Words } from "./pages/Words.tsx";
-import { problems, type Status as State, waitingFor } from "./status.ts";
+import { dictating, problems, type Status as State, waitingFor } from "./status.ts";
 import { useStatus } from "./useStatus.ts";
 
 const pages = ["History", "Status", "Words", "Settings"] as const;
@@ -21,6 +21,8 @@ const useVersion = () => {
   }, []);
   return version;
 };
+
+const longestPasteMillis = 1_000;
 
 const showWindow = () => {
   invoke("show_window").catch((cause: unknown) =>
@@ -35,9 +37,11 @@ const useAttention = (status: State) => {
     if (before.current !== missing) showWindow();
     before.current = missing;
   }, [missing]);
-  const broken = status.phase === "failed" || status.keysLost !== undefined;
+  const broken = status.phase === "failed" || (status.keysLost !== undefined && !dictating(status));
   useEffect(() => {
-    if (broken) showWindow();
+    if (!broken) return;
+    const pasted = setTimeout(showWindow, longestPasteMillis);
+    return () => clearTimeout(pasted);
   }, [broken]);
 };
 

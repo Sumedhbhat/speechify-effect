@@ -1,4 +1,5 @@
-import { Deferred, Effect, Fiber } from "effect";
+import { Deferred, Effect, Fiber, SubscriptionRef } from "effect";
+import { Access, missing } from "./access.ts";
 import { keep } from "./keeper.ts";
 import { Feedback, Microphone, Paste } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
@@ -34,21 +35,22 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
+    const access = yield* Access;
     const { dictation } = press;
     if (press.choices.polish && heard.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
     const { text, problems } = yield* pipeline.clean(heard, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
+    yield* Deferred.succeed(written, text);
+    if (ending === "keep" || missing(yield* SubscriptionRef.get(access))) return;
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    yield* Deferred.succeed(written, text);
-    if (text !== "" && ending !== "keep")
-      yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
+    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
   });
 
 const rememberOnceWritten = (written: Deferred.Deferred<string>, kept: Kept | undefined) =>

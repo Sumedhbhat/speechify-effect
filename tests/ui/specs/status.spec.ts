@@ -120,7 +120,7 @@ test("polishing shows while the model works, and a refused polish is a notice", 
       id: "polish",
       changes: { polish: true, polishUrl: model.url },
     });
-    await openWindow(app);
+    const window = await openWindow(app);
     await showStatus(page);
     await app.hold(clip!);
     await expect(page.getByRole("heading")).toHaveText("Polishing");
@@ -136,11 +136,47 @@ test("polishing shows while the model works, and a refused polish is a notice", 
     await showStatus(later);
     await expect(later.getByRole("heading")).toHaveText("Polishing");
     await later.close();
+    expect(await window.timesShown()).toBe(0);
     answered.resolve();
     await expect(page.getByRole("status")).toContainText("Pasted without polishing: ");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
     await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
+  } finally {
+    answered.resolve();
+    await model.close();
+  }
+});
+
+test("a permission lost while the model polishes keeps the words in History and pastes nothing", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const answered = Promise.withResolvers<void>();
+  const model = await fakeChat(async (said) => {
+    await answered.promise;
+    return `${said} 42`;
+  });
+  try {
+    const app = await launch();
+    await app.ask({
+      _tag: "ChangeSettings",
+      id: "polish",
+      changes: { polish: true, polishUrl: model.url },
+    });
+    await openWindow(app);
+    await showStatus(page);
+    await app.hold(clip!);
+    await expect(page.getByRole("heading")).toHaveText("Polishing");
+    await app.revoke("Microphone");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    answered.resolve();
+    await app.waitFor("HistorySaved");
+    expect(await app.pastesSoFar()).toEqual([]);
+    await app.allow("Microphone");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("Pasted without polishing")).toHaveCount(0);
   } finally {
     answered.resolve();
     await model.close();
