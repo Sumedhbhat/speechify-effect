@@ -34,6 +34,7 @@ test("the chosen key is named on the status page and a double tap of it dictates
 }) => {
   const app = await launch();
   await openWindow(app);
+  await page.getByRole("button", { name: "Status" }).click();
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("combobox", { name: "Dictation key" }).selectOption("Right Alt");

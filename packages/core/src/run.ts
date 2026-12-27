@@ -1,8 +1,10 @@
-import { Deferred, Effect, Option, Ref, Stream } from "effect";
+import { Deferred, Effect, Option, Ref, SubscriptionRef } from "effect";
+import { keepListening, lossesSoFar } from "./access.ts";
 import { Chat, type ModelServer } from "./chat.ts";
+import { failure } from "./errors.ts";
 import { dictate, type Ending } from "./dictate.ts";
 import { Library, type Settings } from "./library.ts";
-import { Feedback, type KeyEvent, Keys } from "./platform.ts";
+import { Feedback, type KeyEvent } from "./platform.ts";
 import { recover } from "./recovery.ts";
 import { idle, step } from "./trigger.ts";
 import { Unfinished } from "./unfinished.ts";
@@ -11,16 +13,19 @@ const serverFor = (settings: Settings): ModelServer | undefined =>
   settings.polish ? { url: settings.polishUrl, model: settings.polishModel } : undefined;
 
 export const run = Effect.gen(function* () {
-  const keys = yield* Keys;
   const feedback = yield* Feedback;
   const library = yield* Library;
   const chat = yield* Chat;
   const unfinished = yield* Unfinished;
-  yield* Effect.forkScoped(recover(yield* unfinished.leftOver));
+  const outlivesListener = yield* Effect.scope;
+  const leftOver = yield* unfinished.leftOver;
+  const ready = yield* Deferred.make<void>();
+  yield* Effect.forkScoped(Effect.andThen(Deferred.await(ready), recover(leftOver)));
   const done = yield* Deferred.make<void>();
   yield* Deferred.succeed(done, undefined);
   const lastTurn = yield* Ref.make(done);
   const pressed = yield* Ref.make(0);
+  const pending = yield* SubscriptionRef.make(0);
   const trigger = yield* Ref.make(idle);
   const active = yield* Ref.make(Option.none<Deferred.Deferred<Ending>>());
 
@@ -31,11 +36,17 @@ export const run = Effect.gen(function* () {
         : [false, current],
     ).pipe(Effect.flatMap((wasActive) => (wasActive ? Ref.set(trigger, idle) : Effect.void)));
 
+  const nowPending = (change: number) =>
+    SubscriptionRef.updateEffect(pending, (count) =>
+      Effect.as(feedback.report({ _tag: "Pending", dictations: count + change }), count + change),
+    );
+
   const start = Effect.gen(function* () {
+    const losses = yield* lossesSoFar;
     const settings = yield* library.settings;
     const terms = yield* library.vocabulary;
     const polish = serverFor(settings);
-    if (polish) yield* Effect.forkScoped(Effect.ignore(chat.warm(polish)));
+    if (polish) yield* Effect.forkIn(Effect.ignore(chat.warm(polish)), outlivesListener);
     const released = yield* Deferred.make<Ending>();
     const turn = yield* Deferred.make<void>();
     const before = yield* Ref.getAndSet(lastTurn, turn);
@@ -43,14 +54,11 @@ export const run = Effect.gen(function* () {
     yield* Ref.set(active, Option.some(released));
     const choices = { cleanup: settings.cleanup, terms, ...(polish ? { polish } : {}) };
     const endedEarly = forget(released);
-    yield* dictate({ dictation, released, before, turn, choices, endedEarly }).pipe(
-      Effect.catch((error) =>
-        Effect.andThen(
-          forget(released),
-          feedback.report({ _tag: "Failed", message: error.message }),
-        ),
-      ),
-      Effect.forkScoped,
+    yield* nowPending(1);
+    yield* dictate({ dictation, losses, released, before, turn, choices, endedEarly }).pipe(
+      Effect.catch((error) => Effect.andThen(forget(released), feedback.report(failure(error)))),
+      Effect.ensuring(nowPending(-1)),
+      Effect.forkIn(outlivesListener),
     );
   });
 
@@ -69,6 +77,9 @@ export const run = Effect.gen(function* () {
       if (action._tag === "Cancel") yield* end("cancel");
     });
 
-  yield* feedback.report({ _tag: "Ready" });
-  yield* Stream.runForEach(keys.events, handle);
+  yield* keepListening(handle, {
+    onReady: Effect.asVoid(Deferred.succeed(ready, undefined)),
+    onLost: (lost) =>
+      Effect.andThen(end(lost === "keys" ? "finish" : "keep"), Ref.set(trigger, idle)),
+  });
 }).pipe(Effect.scoped);

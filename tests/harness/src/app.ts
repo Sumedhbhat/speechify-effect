@@ -5,6 +5,7 @@ import {
   type Key,
   type Message,
   MessageLine,
+  type Permission,
   Recognizer,
 } from "@speechify/core";
 import { LibraryIn } from "@speechify/os/library";
@@ -25,7 +26,13 @@ import {
 } from "effect";
 import { type Clip, samples } from "./clips.ts";
 import { seededData } from "./data.ts";
-import { makeMachine, type MachineOptions, type Sound, sharedRecognizer } from "./machine.ts";
+import {
+  type Break,
+  makeMachine,
+  type MachineOptions,
+  type Sound,
+  sharedRecognizer,
+} from "./machine.ts";
 
 const decodeLine = Schema.decodeUnknownSync(MessageLine);
 const encodeLine = Schema.encodeSync(CommandLine);
@@ -91,7 +98,9 @@ export const startApp = async (options: AppOptions = {}) => {
   });
   const program = serve(machine.layer, recognizer).pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(stdio, LibraryIn(data), await unfinishedIn(data))),
+    Effect.provide(
+      Layer.mergeAll(stdio, LibraryIn(data), machine.permissions, await unfinishedIn(data)),
+    ),
     Effect.ensuring(Deferred.succeed(exited, undefined)),
   );
   const fiber = Effect.runFork(Effect.orDie(program));
@@ -243,12 +252,20 @@ export const startApp = async (options: AppOptions = {}) => {
       await played;
       return release;
     },
-    failMicrophone: (message: string) => perform(machine.failMicrophone(message)),
+    failMicrophone: (message: string, permission?: Permission) =>
+      perform(machine.failMicrophone(message, permission)),
     failPastes: (message: string | undefined) => perform(machine.failPastes(message)),
+    holdPastes: () => perform(machine.holdPastes),
     nextPaste: () => perform(machine.nextPaste),
     pastesSoFar: () => perform(machine.pastesSoFar),
     closedWithKeyDown: () => perform(machine.closedWithKeyDown),
     finishDownload: () => perform(machine.finishDownload),
+    allow: (permission: Permission) => perform(machine.setAllowed(permission, true)),
+    revoke: (permission: Permission) => perform(machine.setAllowed(permission, false)),
+    breakKeys: (how: Break | undefined) => perform(machine.breakKeys(how)),
+    breakChecks: (message: string) => perform(machine.breakChecks(message)),
+    repairChecks: () => perform(machine.repairChecks),
+    asked: () => perform(machine.asked),
     close,
   };
 };

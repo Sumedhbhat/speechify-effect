@@ -9,6 +9,7 @@ import {
   type Message,
   MessageLine,
   nothingRemembered,
+  Permissions,
   remember,
   removeTerm,
   type SettingsChanges,
@@ -23,6 +24,7 @@ const outgoingCapacity = 1024;
 export const makeBridge = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;
   const library = yield* Library;
+  const permissions = yield* Permissions;
   const outgoing = yield* Queue.bounded<string>(outgoingCapacity);
   yield* Stream.fromQueue(outgoing).pipe(Stream.run(stdio.stdout()), Effect.forkScoped);
 
@@ -76,6 +78,10 @@ export const makeBridge = Effect.gen(function* () {
         return editVocabulary(command.id, (terms) => addTerm(terms, command.term));
       case "RemoveTerm":
         return editVocabulary(command.id, (terms) => removeTerm(terms, command.written));
+      case "AskPermission":
+        return permissions
+          .ask(command.permission)
+          .pipe(Effect.andThen(answer(command.id)()), Effect.catch(answer(command.id)));
     }
   };
 

@@ -1,6 +1,7 @@
 import type { Key, Timing } from "@speechify/core";
 import { keyNames } from "../keys.ts";
-import type { Status as State } from "../status.ts";
+import { Problem } from "../Permission.tsx";
+import { type Log as Logged, problems, type Status as State, unheard } from "../status.ts";
 
 const headline = (phase: State["phase"], key: Key, handsFree: boolean): string => {
   switch (phase) {
@@ -50,6 +51,18 @@ const Speed = ({ timing }: { readonly timing: Timing }) => {
   );
 };
 
+const Log = ({ log }: { readonly log: Logged }) => (
+  <section className="log" aria-label="Log">
+    {log.lines.length > 0 && (
+      <>
+        <p>The last lines Speechify wrote:</p>
+        <pre>{log.lines.join("\n")}</pre>
+      </>
+    )}
+    {log.file && <p className="last">The full log is in {log.file}</p>}
+  </section>
+);
+
 interface Props {
   readonly status: State;
   readonly dictationKey: Key;
@@ -58,7 +71,11 @@ interface Props {
 
 export const Status = ({ status, dictationKey, handsFree }: Props) => (
   <section className="page">
-    <h1 aria-live="polite">{headline(status.phase, dictationKey, handsFree)}</h1>
+    <h1 aria-live="polite">
+      {unheard(status)
+        ? "Can’t hear the dictation key"
+        : headline(status.phase, dictationKey, handsFree)}
+    </h1>
     {status.phase === "downloading" && <Download progress={status.progress} />}
     {status.live && (
       <p className="live" aria-label="Live text">
@@ -77,10 +94,9 @@ export const Status = ({ status, dictationKey, handsFree }: Props) => (
         Pasted without polishing: {status.notice}
       </p>
     )}
-    {status.error && (
-      <p className="error" role="alert">
-        {status.error}
-      </p>
-    )}
+    {problems(status).map((problem) => (
+      <Problem key={problem.message} problem={problem} />
+    ))}
+    {status.log && <Log log={status.log} />}
   </section>
 );

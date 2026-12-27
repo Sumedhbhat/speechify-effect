@@ -24,7 +24,11 @@ test("history lists the saved dictations newest first with totals", async ({
   await page.clock.setFixedTime(noon);
   await page.setViewportSize({ width: 1200, height: 800 });
   await openWindow(await launch({ seed: "week" }));
-  await page.getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("button", { name: "History" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("heading")).toHaveText("History");
   const items = page.getByRole("list", { name: "Dictations" }).getByRole("listitem");
   await expect(items).toHaveCount(4);
   await expect(items.first()).toContainText("Send the report to Priya.");
@@ -51,7 +55,6 @@ test("the same text dictated twice shows up twice in history", async ({
 }) => {
   const app = await launch();
   await openWindow(app);
-  await page.getByRole("button", { name: "History" }).click();
   const items = page.getByRole("list", { name: "Dictations" }).getByRole("listitem");
   const pasted: Array<string> = [];
   for (const count of [1, 2]) {

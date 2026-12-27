@@ -2,6 +2,7 @@ import { describe, Paste, PlatformError } from "@speechify/core";
 import { Effect, Layer, Option } from "effect";
 import { spawn } from "node:child_process";
 import { uIOhook, UiohookKey } from "uiohook-napi";
+import { needsAccessibility, trusted } from "./accessibility.ts";
 
 type Command = readonly [string, ReadonlyArray<string>];
 
@@ -80,15 +81,18 @@ const restore = (clipboard: Clipboard, pasted: string, previous: Option.Option<s
 const modifier = process.platform === "darwin" ? UiohookKey.Meta : UiohookKey.Ctrl;
 
 export const PasteLive = Layer.succeed(Paste, {
-  paste: (text: string) =>
+  paste: (text, stillAllowed) =>
     Effect.gen(function* () {
       const clipboard = findClipboard();
       if (!clipboard)
         return yield* new PlatformError({ message: `no clipboard for ${process.platform}` });
+      if (!(yield* trusted))
+        return yield* needsAccessibility("paste what you say; this dictation is kept in History");
       const previous = yield* Effect.option(read(clipboard));
       yield* Effect.gen(function* () {
         yield* write(clipboard, text);
         yield* Effect.sleep(beforeKeys);
+        if (!(yield* stillAllowed)) return;
         yield* Effect.sync(() => uIOhook.keyTap(UiohookKey.V, [modifier]));
         yield* Effect.sleep(beforeRestore);
       }).pipe(Effect.ensuring(restore(clipboard, text, previous)));

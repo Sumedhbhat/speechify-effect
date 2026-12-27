@@ -1,4 +1,5 @@
 import { Deferred, Effect, Fiber } from "effect";
+import { allowedSince } from "./access.ts";
 import { keep } from "./keeper.ts";
 import { Feedback, Microphone, Paste } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
@@ -8,10 +9,11 @@ import { dictationAttribute, spans } from "./timing.ts";
 import { type Heard, transcribe } from "./transcription.ts";
 import { type Kept, Unfinished } from "./unfinished.ts";
 
-export type Ending = "finish" | "cancel";
+export type Ending = "finish" | "cancel" | "keep";
 
 export interface Press {
   readonly dictation: number;
+  readonly losses: number;
   readonly released: Deferred.Deferred<Ending>;
   readonly before: Deferred.Deferred<void>;
   readonly turn: Deferred.Deferred<void>;
@@ -29,25 +31,27 @@ const listen = (heard: Heard, dictation: number) =>
     );
   }).pipe(Effect.scoped);
 
-const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>) =>
+const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>, ending: Ending) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
     const { dictation } = press;
+    const stillAllowed = yield* allowedSince(press.losses);
     if (press.choices.polish && heard.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
     const { text, problems } = yield* pipeline.clean(heard, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
+    yield* Deferred.succeed(written, text);
+    if (ending === "keep" || !(yield* stillAllowed)) return;
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    yield* Deferred.succeed(written, text);
-    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
+    if (text !== "") yield* paste.paste(text, stillAllowed).pipe(Effect.withSpan(spans.paste));
   });
 
 const rememberOnceWritten = (written: Deferred.Deferred<string>, kept: Kept | undefined) =>
@@ -91,7 +95,7 @@ export const dictate = (press: Press) =>
       }
       yield* recording.stop;
       const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
-      yield* deliver(heard, press, written);
+      yield* deliver(heard, press, written, ending);
     }).pipe(Effect.withSpan(spans.released), Effect.ensuring(rememberOnceWritten(written, kept)));
   }).pipe(
     Effect.scoped,
