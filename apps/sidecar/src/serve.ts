@@ -7,6 +7,7 @@ import {
   type Models,
   type Paste,
   type Recognizer,
+  Recordings,
   start,
   TextPipeline,
   type Timing,
@@ -38,10 +39,10 @@ export const serve = <E1, E2>(
   Effect.gen(function* () {
     const bridge = yield* makeBridge;
     yield* bridge.announceLibrary;
-    const platform = Layer.mergeAll(
-      TextPipeline.layer,
-      Layer.succeed(Feedback, { report: bridge.report }),
-    ).pipe(Layer.provideMerge(machine));
+    const platform = Layer.mergeAll(TextPipeline.layer, Recordings.layer).pipe(
+      Layer.provideMerge(Layer.succeed(Feedback, { report: bridge.report })),
+      Layer.provideMerge(machine),
+    );
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(
         Effect.logInfo("dictation timed", timing),

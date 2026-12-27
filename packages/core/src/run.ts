@@ -1,7 +1,7 @@
 import { Deferred, Effect, Option, Ref, Stream } from "effect";
 import { Chat, type ModelServer } from "./chat.ts";
 import { dictate, type Ending } from "./dictate.ts";
-import { Library, type Settings } from "./library.ts";
+import { Library, type Settings, wordsFor } from "./library.ts";
 import { Feedback, type KeyEvent, Keys } from "./platform.ts";
 import { recover } from "./recovery.ts";
 import { idle, step } from "./trigger.ts";
@@ -33,7 +33,7 @@ export const run = Effect.gen(function* () {
 
   const start = Effect.gen(function* () {
     const settings = yield* library.settings;
-    const terms = yield* library.vocabulary;
+    const terms = yield* wordsFor(settings);
     const polish = serverFor(settings);
     if (polish) yield* Effect.forkScoped(Effect.ignore(chat.warm(polish)));
     const released = yield* Deferred.make<Ending>();
@@ -43,7 +43,8 @@ export const run = Effect.gen(function* () {
     yield* Ref.set(active, Option.some(released));
     const choices = { cleanup: settings.cleanup, terms, ...(polish ? { polish } : {}) };
     const endedEarly = forget(released);
-    yield* dictate({ dictation, released, before, turn, choices, endedEarly }).pipe(
+    const keepRecording = settings.keepRecordings;
+    yield* dictate({ dictation, released, before, turn, choices, endedEarly, keepRecording }).pipe(
       Effect.catch((error) =>
         Effect.andThen(
           forget(released),

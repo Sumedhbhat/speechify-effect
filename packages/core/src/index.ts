@@ -22,11 +22,17 @@ export {
   entryFor,
   historyShown,
   inMemoryLibrary,
+  flacName,
   Key,
   Library,
+  millisOf,
+  Saved,
   Settings,
   SettingsChanges,
+  wordsFor,
 } from "./library.ts";
+export { type DeviceTable, Learned, LearnedTable, mergeLearned } from "./learned.ts";
+export { Recordings, type Unconverted } from "./recordings.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
 export { Feedback, type KeyEvent, Keys, Microphone, Paste, type Recording } from "./platform.ts";
 export { Recognizer, type Reserved, sampleRate, type Streaming } from "./recognizer.ts";

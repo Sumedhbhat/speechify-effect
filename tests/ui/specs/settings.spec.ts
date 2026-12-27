@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures.ts";
 
 const [clip] = clips;
 
-test("each change is saved at once, and both of two quick changes survive a restart", async ({
+test("each change is saved at once, and quick changes survive a restart", async ({
   page,
   launch,
   openWindow,
@@ -13,11 +13,19 @@ test("each change is saved at once, and both of two quick changes survive a rest
   await page.getByRole("button", { name: "Settings" }).click();
   const cleanup = page.getByRole("checkbox", { name: /Clean up text/ });
   const bar = page.getByRole("checkbox", { name: /Show the bar/ });
+  const recordings = page.getByRole("checkbox", { name: /Keep recordings/ });
+  const learned = page.getByRole("checkbox", { name: /Use learned words/ });
   await expect(cleanup).toBeChecked();
+  await expect(recordings).toBeChecked();
+  await expect(learned).not.toBeChecked();
   await cleanup.click();
   await bar.click();
+  await recordings.click();
+  await learned.click();
   await expect(cleanup).not.toBeChecked();
   await expect(bar).not.toBeChecked();
+  await expect(recordings).not.toBeChecked();
+  await expect(learned).toBeChecked();
   await app.close();
   const restarted = await launch({ data: app.data });
   const later = await page.context().newPage();
@@ -25,6 +33,8 @@ test("each change is saved at once, and both of two quick changes survive a rest
   await later.getByRole("button", { name: "Settings" }).click();
   await expect(later.getByRole("checkbox", { name: /Clean up text/ })).not.toBeChecked();
   await expect(later.getByRole("checkbox", { name: /Show the bar/ })).not.toBeChecked();
+  await expect(later.getByRole("checkbox", { name: /Keep recordings/ })).not.toBeChecked();
+  await expect(later.getByRole("checkbox", { name: /Use learned words/ })).toBeChecked();
 });
 
 test("the chosen key is named on the status page and a double tap of it dictates", async ({

@@ -17,6 +17,12 @@ export interface Press {
   readonly turn: Deferred.Deferred<void>;
   readonly choices: TextChoices;
   readonly endedEarly: Effect.Effect<void>;
+  readonly keepRecording: boolean;
+}
+
+interface Written {
+  readonly text: string;
+  readonly raw: string;
 }
 
 const listen = (heard: Heard, dictation: number) =>
@@ -29,7 +35,7 @@ const listen = (heard: Heard, dictation: number) =>
     );
   }).pipe(Effect.scoped);
 
-const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>) =>
+const deliver = (heard: string, press: Press, written: Deferred.Deferred<Written>) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
@@ -46,16 +52,22 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    yield* Deferred.succeed(written, text);
+    yield* Deferred.succeed(written, { text, raw: heard });
     if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
   });
 
-const rememberOnceWritten = (written: Deferred.Deferred<string>, kept: Kept | undefined) =>
-  Effect.flatMap(Deferred.isDone(written), (done) =>
-    done
-      ? Effect.flatMap(Deferred.await(written), (text) => keepInHistory(text, kept))
-      : Effect.void,
-  );
+const rememberOnceWritten = (
+  written: Deferred.Deferred<Written>,
+  kept: Kept | undefined,
+  samples: Effect.Effect<number>,
+  keepRecording: boolean,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* Deferred.isDone(written))) return;
+    const { text, raw } = yield* Deferred.await(written);
+    const { model } = yield* Recognizer;
+    yield* keepInHistory(text, kept, { raw, model, samples: yield* samples, keepRecording });
+  });
 
 const keptWhileSpeaking = Effect.gen(function* () {
   const unfinished = yield* Unfinished;
@@ -77,7 +89,7 @@ export const dictate = (press: Press) =>
     const kept = yield* keptWhileSpeaking;
     const keeper = yield* keep(recording, kept);
     const listening = yield* Effect.forkScoped(listen(keeper.heard, press.dictation));
-    const written = yield* Deferred.make<string>();
+    const written = yield* Deferred.make<Written>();
     const ending = yield* Effect.raceFirst(
       Deferred.await(press.released),
       Effect.as(Effect.andThen(Deferred.await(keeper.capped), press.endedEarly), "finish" as const),
@@ -92,7 +104,10 @@ export const dictate = (press: Press) =>
       yield* recording.stop;
       const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
       yield* deliver(heard, press, written);
-    }).pipe(Effect.withSpan(spans.released), Effect.ensuring(rememberOnceWritten(written, kept)));
+    }).pipe(
+      Effect.withSpan(spans.released),
+      Effect.ensuring(rememberOnceWritten(written, kept, keeper.samples, press.keepRecording)),
+    );
   }).pipe(
     Effect.scoped,
     Effect.withSpan(spans.dictation, { attributes: { [dictationAttribute]: press.dictation } }),

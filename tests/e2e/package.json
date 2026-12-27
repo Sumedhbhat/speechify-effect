@@ -11,6 +11,7 @@
     "@speechify/harness": "*",
     "@speechify/os": "*",
     "@speechify/transcribe-cpp": "*",
+    "@wasm-audio-decoders/flac": "0.2.12",
     "decibri": "5.8.0",
     "effect": "4.1.7"
   }
