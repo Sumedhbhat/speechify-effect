@@ -11,6 +11,7 @@ declare global {
     speechifySend: (line: string) => Promise<void>;
     speechifyBarRequests: Array<boolean>;
     speechifyOpened: Array<string>;
+    speechifyShown: number;
     speechifyExited: unknown;
     speechifyLine: (line: string) => Promise<void>;
     speechifyExit: (exit: unknown) => Promise<void>;
@@ -19,6 +20,7 @@ declare global {
 
 window.speechifyBarRequests = [];
 window.speechifyOpened = [];
+window.speechifyShown = 0;
 window.speechifyExited ??= null;
 
 mockWindows(window.speechifyWindow);
@@ -36,6 +38,7 @@ mockIPC(
       return void window.speechifyBarRequests.push((args as { visible: boolean }).visible);
     if (command === "open_permission_settings")
       return void window.speechifyOpened.push((args as { permission: string }).permission);
+    if (command === "show_window") return void window.speechifyShown++;
     if (command === "sidecar_exit") return window.speechifyExited;
     if (command === "send") return window.speechifySend((args as { line: string }).line);
     throw new Error(`the shell has no command ${command}`);

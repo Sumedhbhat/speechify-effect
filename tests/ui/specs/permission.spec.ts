@@ -1,40 +1,70 @@
 import { clips } from "@speechify/harness";
 import { expect, test } from "./fixtures.ts";
 
-test("without Accessibility the window asks for it on every page and carries on once allowed", async ({
+test("a missing permission covers the whole window, comes forward and goes away once allowed", async ({
   page,
   launch,
   openWindow,
 }) => {
-  const app = await launch({ withoutAccessibility: true, holdDownload: true });
+  const app = await launch({ without: ["Accessibility", "Microphone"] });
   const window = await openWindow(app);
-  const asking = page.getByRole("region", { name: "Accessibility permission" });
-  await expect(page.getByRole("heading")).toHaveText("History");
-  await expect(asking).toContainText(
-    "Speechify needs Accessibility permission to hear the dictation key",
-  );
-  await expect(asking).toContainText("After you allow it, Speechify continues by itself.");
-  await asking.getByRole("button", { name: "Open Accessibility settings" }).click();
+  const screen = page.getByRole("dialog", { name: "Speechify needs your permission" });
+  const accessibility = screen.getByRole("listitem", { name: "Accessibility" });
+  const microphone = screen.getByRole("listitem", { name: "Microphone" });
+  await expect(screen).toBeVisible();
+  await expect(screen).toBeFocused();
+  await expect(page.locator("main")).toHaveAttribute("inert");
+  const size = page.viewportSize()!;
+  expect(await screen.boundingBox()).toEqual({ x: 0, y: 0, ...size });
+  expect(await window.timesShown()).toBe(1);
+
+  await accessibility.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => window.settingsOpened()).toEqual(["Accessibility"]);
-  await page.getByRole("button", { name: "Status" }).click();
-  await expect(page.getByRole("heading")).toHaveText("Downloading the speech model");
-  await expect(asking).toBeVisible();
-  await app.finishDownload();
-  await expect(page.getByRole("heading")).toHaveText("Waiting for permission");
+  await expect(accessibility).toContainText("System Settings → Privacy & Security → Accessibility");
+  await app.allow("Accessibility");
+  await expect(accessibility).toContainText("Allowed");
+  await expect.poll(() => window.timesShown()).toBe(2);
+  await expect(screen).toBeVisible();
+
+  await microphone.getByRole("button", { name: "Allow" }).click();
+  await expect.poll(() => app.asked()).toEqual(["Accessibility", "Microphone"]);
+  expect(await window.settingsOpened()).toEqual(["Accessibility"]);
+  await expect(microphone).toContainText("System Settings → Privacy & Security → Microphone");
+  await microphone.getByRole("button", { name: "Allow" }).click();
+  await expect.poll(() => window.settingsOpened()).toEqual(["Accessibility", "Microphone"]);
+
   const later = await page.context().newPage();
   await openWindow(app, { page: later });
-  await expect(later.getByRole("region", { name: "Accessibility permission" })).toBeVisible();
+  await expect(later.getByRole("dialog")).toBeVisible();
   await later.close();
-  await app.allowAccessibility();
+
+  await app.allow("Microphone");
+  await expect(screen).toHaveCount(0);
+  await page.getByRole("button", { name: "Status" }).click();
   await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
-  await expect(asking).toHaveCount(0);
   await app.hold(clips[0]!);
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
-  await app.revokeAccessibility();
-  await expect(page.getByRole("heading")).toHaveText("Waiting for permission");
-  await expect(asking).toBeVisible();
-  await app.allowAccessibility();
-  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+});
+
+test("a permission taken away while Speechify runs covers the window until it is back", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  const window = await openWindow(app);
+  await app.waitFor("Ready");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await window.timesShown()).toBe(0);
+  for (const permission of ["Accessibility", "Microphone"] as const) {
+    await app.revoke(permission);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await app.allow(permission);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  expect(await window.timesShown()).toBe(4);
+  await app.waitFor("Ready");
+  await page.getByRole("button", { name: "Status" }).click();
   await app.hold(clips[1]!);
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
 });

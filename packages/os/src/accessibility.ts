@@ -1,14 +1,11 @@
 import { describe, PlatformError } from "@speechify/core";
 import { Effect } from "effect";
 import koffi, { type LibraryHandle } from "koffi";
-
-const frameworks = "/System/Library/Frameworks";
-
-const accessibilityPage = "System Settings > Privacy & Security > Accessibility";
+import { frameworks, privacyPage } from "./mac.ts";
 
 export const needsAccessibility = (purpose: string) =>
   new PlatformError({
-    message: `Speechify needs Accessibility permission to ${purpose}. Turn Speechify on in ${accessibilityPage}.`,
+    message: `Speechify needs Accessibility permission to ${purpose}. Turn it on in ${privacyPage("Accessibility")}.`,
     permission: "Accessibility",
   });
 
@@ -24,7 +21,7 @@ const bind = () => {
     "void *CFDictionaryCreate(void *allocator, void **keys, void **values, long count, void *keyCallBacks, void *valueCallBacks)",
   );
   const release = foundation.func("void CFRelease(void *object)");
-  const askOnce = () => {
+  const ask = () => {
     const options = dictionary(
       null,
       [pointerAt(services, "kAXTrustedCheckOptionPrompt")],
@@ -40,27 +37,21 @@ const bind = () => {
       release(options);
     }
   };
-  return { trusted: () => trusted() as boolean, askOnce };
+  return { trusted: () => trusted() as boolean, ask };
 };
 
 let bound: ReturnType<typeof bind> | undefined;
-let asked = false;
 
-const check = (ask: boolean) =>
+const using = (use: (functions: ReturnType<typeof bind>) => boolean) =>
   Effect.try({
-    try: () => {
-      bound ??= bind();
-      if (!ask || asked) return bound.trusted();
-      asked = true;
-      return bound.askOnce();
-    },
+    try: () => use((bound ??= bind())),
     catch: (cause) =>
       new PlatformError({
         message: `Speechify could not check its Accessibility permission: ${describe(cause)}`,
       }),
   });
 
-const onMac = process.platform === "darwin";
+export const trusted =
+  process.platform === "darwin" ? using((services) => services.trusted()) : Effect.succeed(true);
 
-export const trustedAsking = onMac ? check(true) : Effect.succeed(true);
-export const trusted = onMac ? check(false) : Effect.succeed(true);
+export const askForAccessibility = Effect.asVoid(using((services) => services.ask()));

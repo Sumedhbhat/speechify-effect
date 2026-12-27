@@ -6,6 +6,7 @@ import {
   Models,
   Paste,
   type Permission,
+  Permissions,
   PlatformError,
   Recognizer,
 } from "@speechify/core";
@@ -112,7 +113,7 @@ export const sharedRecognizer = Effect.promise(() => (recognizer ??= loadRecogni
 export interface MachineOptions {
   readonly keysFail?: string;
   readonly holdDownload?: boolean;
-  readonly withoutAccessibility?: boolean;
+  readonly without?: ReadonlyArray<Permission>;
 }
 
 const accessibilityOff = new PlatformError({
@@ -133,6 +134,26 @@ const untilRevoked = (events: Queue.Queue<KeyEvent, Cause.Done>, allowed: Ref.Re
     ),
   );
 
+const permissionsFrom = (
+  allowed: Record<Permission, Ref.Ref<boolean>>,
+  asked: Ref.Ref<ReadonlyArray<Permission>>,
+) => {
+  const state = (permission: Permission) =>
+    Effect.gen(function* () {
+      const undecided = !(yield* Ref.get(asked)).includes(permission);
+      return {
+        permission,
+        allowed: yield* Ref.get(allowed[permission]),
+        asksInPlace: permission === "Microphone" && undecided,
+        page: `System Settings > Privacy & Security > ${permission}`,
+      };
+    });
+  return Layer.succeed(Permissions, {
+    check: Effect.all([state("Accessibility"), state("Microphone")]),
+    ask: (permission) => Ref.update(asked, (before) => [...before, permission]),
+  });
+};
+
 const keysFrom = (
   events: Queue.Queue<KeyEvent, Cause.Done>,
   keysFail: string | undefined,
@@ -140,9 +161,6 @@ const keysFrom = (
 ) =>
   keysFail === undefined
     ? Layer.succeed(Keys, {
-        missing: Effect.map(Ref.get(allowed), (yes) =>
-          yes ? Option.none() : Option.some("Accessibility" as const),
-        ),
         listen: Effect.flatMap(Ref.get(allowed), (yes) =>
           yes ? Effect.succeed(untilRevoked(events, allowed)) : Effect.fail(accessibilityOff),
         ),
@@ -172,7 +190,11 @@ export const makeMachine = (options: MachineOptions) =>
     const keysDown = yield* Ref.make(new Set<Key>());
     const heard = yield* Queue.unbounded<void>();
     const closedWithKeyDown = yield* Ref.make(0);
-    const accessibility = yield* Ref.make(!options.withoutAccessibility);
+    const allowed = {
+      Accessibility: yield* Ref.make(!options.without?.includes("Accessibility")),
+      Microphone: yield* Ref.make(!options.without?.includes("Microphone")),
+    };
+    const asked = yield* Ref.make<ReadonlyArray<Permission>>([]);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
       : Option.none();
@@ -210,7 +232,7 @@ export const makeMachine = (options: MachineOptions) =>
     });
 
     const layer = Layer.mergeAll(
-      keysFrom(keyEvents, options.keysFail, accessibility),
+      keysFrom(keyEvents, options.keysFail, allowed.Accessibility),
       microphone,
       paste,
       modelsWith(download),
@@ -249,7 +271,9 @@ export const makeMachine = (options: MachineOptions) =>
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
       closedWithKeyDown: Ref.get(closedWithKeyDown),
-      setAccessibility: (allowed: boolean) => Ref.set(accessibility, allowed),
+      permissions: permissionsFrom(allowed, asked),
+      setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
+      asked: Ref.get(asked),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,

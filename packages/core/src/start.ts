@@ -1,5 +1,4 @@
 import { Effect, type Layer } from "effect";
-import { checkAccess } from "./access.ts";
 import { failure } from "./errors.ts";
 import { Models, type Progress, referenceModel } from "./models.ts";
 import { Feedback } from "./platform.ts";
@@ -30,7 +29,6 @@ const prepareAndRun = <E>(
   Effect.gen(function* () {
     const models = yield* Models;
     const downloaded = { happened: false };
-    yield* checkAccess;
     yield* feedback.report({ _tag: "Loading" });
     const modelPath = yield* models.ensure(referenceModel, reportSteps(feedback, downloaded));
     if (downloaded.happened) yield* feedback.report({ _tag: "Loading" });

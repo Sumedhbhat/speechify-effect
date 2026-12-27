@@ -11,6 +11,7 @@ export {
   type DictationError,
   failure,
   Permission,
+  PermissionState,
   PlatformError,
   RecognizerError,
   TextProblem,
@@ -30,9 +31,18 @@ export {
   SettingsChanges,
 } from "./library.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
-export { Feedback, type KeyEvent, Keys, Microphone, Paste, type Recording } from "./platform.ts";
+export { watchPermissions } from "./access.ts";
+export {
+  Feedback,
+  type KeyEvent,
+  Keys,
+  Microphone,
+  Paste,
+  Permissions,
+  type Recording,
+} from "./platform.ts";
 export { Recognizer, type Reserved, sampleRate, type Streaming } from "./recognizer.ts";
-export { nothingRemembered, remember, type Remembered, snapshot } from "./replay.ts";
+export { nothingRemembered, nowAllowed, remember, type Remembered, snapshot } from "./replay.ts";
 export { run } from "./run.ts";
 export { start } from "./start.ts";
 export {

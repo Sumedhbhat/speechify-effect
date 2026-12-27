@@ -1,12 +1,12 @@
 import { Schema } from "effect";
-import { Permission } from "./errors.ts";
+import { Permission, PermissionState } from "./errors.ts";
 import { Entry, Settings, SettingsChanges } from "./library.ts";
 import { Term, Vocabulary } from "./text/terms.ts";
 import { Timing } from "./timing.ts";
 import { Transcript } from "./transcript.ts";
 
 export const Event = Schema.TaggedUnion({
-  NeedsPermission: { permission: Permission },
+  PermissionsChanged: { permissions: Schema.Array(PermissionState) },
   Downloading: { received: Schema.Number, total: Schema.Number },
   Loading: {},
   Ready: {},
@@ -29,6 +29,7 @@ export const Command = Schema.TaggedUnion({
   ChangeSettings: { id: Schema.String, changes: SettingsChanges },
   AddTerm: { id: Schema.String, term: Term },
   RemoveTerm: { id: Schema.String, written: Schema.String },
+  AskPermission: { id: Schema.String, permission: Permission },
 });
 export type Command = typeof Command.Type;
 

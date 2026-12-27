@@ -1,6 +1,6 @@
 import type { Key, Timing } from "@speechify/core";
 import { keyNames } from "../keys.ts";
-import { Permission, Problem } from "../Permission.tsx";
+import { Problem } from "../Permission.tsx";
 import type { Log as Logged, Status as State } from "../status.ts";
 
 const headline = (phase: State["phase"], key: Key, handsFree: boolean): string => {
@@ -11,8 +11,6 @@ const headline = (phase: State["phase"], key: Key, handsFree: boolean): string =
       return "Downloading the speech model";
     case "loading":
       return "Loading the speech model";
-    case "permission":
-      return "Waiting for permission";
     case "ready":
       return handsFree
         ? `Hold ${keyNames[key]} and speak, or tap it twice`
@@ -25,9 +23,6 @@ const headline = (phase: State["phase"], key: Key, handsFree: boolean): string =
       return "Speechify stopped";
   }
 };
-
-const shownPhase = (status: State) =>
-  status.phase === "failed" && status.error?.permission ? "permission" : status.phase;
 
 const percent = (progress = 0) => `${Math.floor(progress * 100)}%`;
 
@@ -76,9 +71,8 @@ interface Props {
 
 export const Status = ({ status, dictationKey, handsFree }: Props) => (
   <section className="page">
-    <h1 aria-live="polite">{headline(shownPhase(status), dictationKey, handsFree)}</h1>
+    <h1 aria-live="polite">{headline(status.phase, dictationKey, handsFree)}</h1>
     {status.phase === "downloading" && <Download progress={status.progress} />}
-    {status.permission && <Permission permission={status.permission} />}
     {status.live && (
       <p className="live" aria-label="Live text">
         {status.live.committed}

@@ -92,7 +92,9 @@ export const startApp = async (options: AppOptions = {}) => {
   });
   const program = serve(machine.layer, recognizer).pipe(
     Effect.scoped,
-    Effect.provide(Layer.mergeAll(stdio, LibraryIn(data), await unfinishedIn(data))),
+    Effect.provide(
+      Layer.mergeAll(stdio, LibraryIn(data), machine.permissions, await unfinishedIn(data)),
+    ),
     Effect.ensuring(Deferred.succeed(exited, undefined)),
   );
   const fiber = Effect.runFork(Effect.orDie(program));
@@ -251,8 +253,9 @@ export const startApp = async (options: AppOptions = {}) => {
     pastesSoFar: () => perform(machine.pastesSoFar),
     closedWithKeyDown: () => perform(machine.closedWithKeyDown),
     finishDownload: () => perform(machine.finishDownload),
-    allowAccessibility: () => perform(machine.setAccessibility(true)),
-    revokeAccessibility: () => perform(machine.setAccessibility(false)),
+    allow: (permission: Permission) => perform(machine.setAllowed(permission, true)),
+    revoke: (permission: Permission) => perform(machine.setAllowed(permission, false)),
+    asked: () => perform(machine.asked),
     close,
   };
 };

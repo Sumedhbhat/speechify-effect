@@ -19,6 +19,16 @@ pub fn hide_main_instead_of_closing(window: &Window, event: &WindowEvent) {
 
 #[tauri::command]
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes the window by value")]
+pub fn show_window(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != MAIN {
+        return Err("Only the main window can bring itself forward.".into());
+    }
+    show(window.app_handle());
+    Ok(())
+}
+
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes the window by value")]
 pub fn open_permission_settings(window: WebviewWindow, permission: &str) -> Result<(), String> {
     if window.label() != MAIN {
         return Err("Only the main window can open System Settings.".into());

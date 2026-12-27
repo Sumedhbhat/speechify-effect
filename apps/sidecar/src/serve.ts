@@ -11,6 +11,7 @@ import {
   TextPipeline,
   type Timing,
   timingTracer,
+  watchPermissions,
 } from "@speechify/core";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { makeBridge } from "./bridge.ts";
@@ -38,10 +39,9 @@ export const serve = <E1, E2>(
   Effect.gen(function* () {
     const bridge = yield* makeBridge;
     yield* bridge.announceLibrary;
-    const platform = Layer.mergeAll(
-      TextPipeline.layer,
-      Layer.succeed(Feedback, { report: bridge.report }),
-    ).pipe(Layer.provideMerge(machine));
+    const feedback = Layer.succeed(Feedback, { report: bridge.report });
+    yield* watchPermissions.pipe(Effect.provide(feedback));
+    const platform = Layer.mergeAll(TextPipeline.layer, feedback).pipe(Layer.provideMerge(machine));
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(
         Effect.logInfo("dictation timed", timing),

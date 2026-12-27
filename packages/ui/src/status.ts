@@ -1,10 +1,18 @@
-import type { Event, Permission, Settings, Term, Timing, Transcript } from "@speechify/core";
+import {
+  type Event,
+  nowAllowed,
+  type Permission,
+  type PermissionState,
+  type Settings,
+  type Term,
+  type Timing,
+  type Transcript,
+} from "@speechify/core";
 
 export type Phase =
   | "starting"
   | "downloading"
   | "loading"
-  | "permission"
   | "ready"
   | "listening"
   | "polishing"
@@ -23,7 +31,7 @@ export interface Status {
   readonly settings?: Settings;
   readonly terms?: ReadonlyArray<Term>;
   readonly saved: number;
-  readonly permission?: Permission;
+  readonly permissions?: ReadonlyArray<PermissionState>;
   readonly log?: Log;
 }
 
@@ -62,10 +70,22 @@ const heard = (status: Status, event: Extract<Event, { _tag: "Heard" }>): Status
   return { ...fresh, phase: "listening", live: event.text, dictation: event.dictation };
 };
 
+const permissionsChanged = (
+  { error, ...status }: Status,
+  permissions: ReadonlyArray<PermissionState>,
+): Status => {
+  const kept = error && !(status.phase === "ready" && nowAllowed(permissions, error.permission));
+  return { ...status, ...(kept ? { error } : {}), permissions };
+};
+
+export const waitingFor = ({ permissions = [] }: Status) =>
+  permissions.filter(({ allowed }) => !allowed).map(({ permission }) => permission);
+
 export const next = (status: Status, event: Event): Status => {
   const { live: _live, dictation: _dictation, error: _error, notice: _notice, ...rest } = status;
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
   if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
+  if (event._tag === "PermissionsChanged") return permissionsChanged(status, event.permissions);
   if (event._tag === "HistorySaved") return { ...status, saved: status.saved + 1 };
   if (event._tag === "Polishing")
     return later(status, event.dictation) ? status : { ...status, phase: "polishing" };
@@ -82,14 +102,10 @@ export const next = (status: Status, event: Event): Status => {
         ? { ...withoutProgress, phase: "downloading", progress: event.received / event.total }
         : { ...withoutProgress, phase: "downloading" };
     }
-    case "NeedsPermission":
-      return { ...rest, phase: "permission", permission: event.permission };
     case "Loading":
       return { ...rest, phase: "loading" };
-    case "Ready": {
-      const { permission: _permission, ...allowed } = rest;
-      return { ...allowed, phase: "ready" };
-    }
+    case "Ready":
+      return { ...rest, phase: "ready" };
     case "Heard":
       return heard(status, event);
     case "Finished": {
@@ -100,9 +116,8 @@ export const next = (status: Status, event: Event): Status => {
       return ended(status, event.dictation);
     case "Failed": {
       const settled = settledPhases.includes(status.phase);
-      const { permission: _permission, ...stoppedWaiting } = rest;
       return {
-        ...(settled ? rest : stoppedWaiting),
+        ...rest,
         phase: settled ? "ready" : "failed",
         error: event.permission
           ? { message: event.message, permission: event.permission }
@@ -118,7 +133,7 @@ const stopMessage = (exit: Exit) =>
     : "The dictation program stopped.";
 
 export const stopped = (
-  { live: _live, permission: _permission, ...status }: Status,
+  { live: _live, permissions: _permissions, ...status }: Status,
   exit: Exit,
 ): Status => ({
   ...status,

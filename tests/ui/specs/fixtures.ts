@@ -108,6 +108,7 @@ const connect = async (
   await page.locator('main[data-connected="true"]').waitFor();
   return {
     barRequests: () => page.evaluate(() => window.speechifyBarRequests),
+    timesShown: () => page.evaluate(() => window.speechifyShown),
     settingsOpened: () => page.evaluate(() => window.speechifyOpened),
     replayHeld: () => replay?.held ?? Promise.resolve(),
     releaseReplay: () => replay?.release(),

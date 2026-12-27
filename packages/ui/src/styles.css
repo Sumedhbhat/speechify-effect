@@ -302,19 +302,60 @@ nav button[aria-current="page"] {
   gap: 0.15rem;
 }
 
-.permission {
+.permission-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   display: grid;
-  gap: 0.6rem;
+  gap: 1rem;
+  align-content: safe center;
+  padding: 2rem;
+  overflow-y: auto;
+  background: var(--paper);
+  outline: none;
+}
+
+.permission-screen p {
+  margin: 0;
+}
+
+.permission-screen ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-screen li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
   padding: 0.9rem 1rem;
   border: 1px solid var(--accent);
   border-radius: 0.6rem;
 }
 
-.permission p {
-  margin: 0;
+.permission-screen li[data-allowed="true"] {
+  border-color: var(--muted);
 }
 
-.permission button,
+.permission-screen li > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.permission-screen .where,
+.permission-screen .allowed {
+  color: var(--muted);
+}
+
+.permission-screen button {
+  flex-shrink: 0;
+}
+
+.permission-screen button,
 .problem button,
 .banner button {
   justify-self: start;

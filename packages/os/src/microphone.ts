@@ -1,13 +1,14 @@
 import { describe, Microphone, PlatformError, sampleRate } from "@speechify/core";
 import { DecibriError, Microphone as Capture } from "decibri";
 import { Cause, Effect, Layer, Queue, Stream } from "effect";
+import { privacyPage } from "./mac.ts";
 
 const chunkSamples = sampleRate / 10;
 const lastWords = "40 millis";
 const enoughToJudge = sampleRate / 2;
 
 const permissionPages: Partial<Record<NodeJS.Platform, string>> = {
-  darwin: "System Settings > Privacy & Security > Microphone",
+  darwin: privacyPage("Microphone"),
   win32: "Settings > Privacy & security > Microphone, including access for desktop apps",
 };
 

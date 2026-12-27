@@ -118,17 +118,14 @@ const onMac = { skip: process.platform !== "darwin" && "needs macOS" };
 const settleMillis = 120_000;
 const outlivesTheHook = 3_000;
 
-type Seen = (events: ReadonlyArray<Event>) => boolean;
-
-const settled: Seen = (events) => {
-  const loaded = events.findIndex((event) => event._tag === "Loading");
-  return events.some(
-    (event, at) =>
-      event._tag === "Ready" ||
-      event._tag === "Failed" ||
-      (event._tag === "NeedsPermission" && loaded >= 0 && at > loaded),
-  );
+const blocked = (events: ReadonlyArray<Event>) => {
+  const last = events.findLast((event) => event._tag === "PermissionsChanged");
+  return last?._tag === "PermissionsChanged" && last.permissions.some(({ allowed }) => !allowed);
 };
+
+const settled = (events: ReadonlyArray<Event>) =>
+  events.some((event) => event._tag === "Ready" || event._tag === "Failed") ||
+  (blocked(events) && events.some((event) => event._tag === "Loading"));
 
 const until = (seen: () => boolean) =>
   new Promise<void>((resolve, reject) => {
@@ -137,12 +134,12 @@ const until = (seen: () => boolean) =>
       if (!seen() && Date.now() - began < settleMillis) return;
       clearInterval(poll);
       if (seen()) resolve();
-      else reject(new Error("the sidecar neither got ready nor asked for Accessibility"));
+      else reject(new Error("the sidecar neither got ready nor asked for a permission"));
     }, 100);
   });
 
 test(
-  "on a Mac the sidecar is ready only with Accessibility, never crashes without it, and keeps answering",
+  "on a Mac the sidecar is ready only with its permissions, never crashes without them, and keeps answering",
   onMac,
   async () => {
     const data = mkdtempSync(join(tmpdir(), "speechify-mac-"));
@@ -172,10 +169,7 @@ test(
     assert.equal(sidecar.signalCode, null, JSON.stringify(seen));
     assert.equal(sidecar.exitCode, 0, JSON.stringify(seen));
     assert.ok(!seen.some((event) => event._tag === "Failed"), JSON.stringify(seen));
-    const waiting = seen.some(
-      (event) => event._tag === "NeedsPermission" && event.permission === "Accessibility",
-    );
     const ready = seen.some((event) => event._tag === "Ready");
-    assert.ok(waiting !== ready, JSON.stringify(seen));
+    assert.ok(blocked(seen) !== ready, JSON.stringify(seen));
   },
 );

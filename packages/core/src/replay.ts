@@ -1,18 +1,24 @@
+import type { Permission, PermissionState } from "./errors.ts";
 import type { Event, Message } from "./events.ts";
 
 export interface Remembered {
   readonly seq: number;
   readonly status?: Event;
-  readonly permission?: Event;
+  readonly permissions?: Extract<Event, { _tag: "PermissionsChanged" }>;
   readonly live?: Extract<Event, { _tag: "Heard" }>;
   readonly polishing?: Event;
   readonly finished?: Event;
   readonly notice?: Event;
   readonly timing?: Event;
-  readonly failure?: Event;
+  readonly failure?: Extract<Event, { _tag: "Failed" }>;
   readonly settings?: Event;
   readonly vocabulary?: Event;
 }
+
+export const nowAllowed = (
+  permissions: ReadonlyArray<PermissionState>,
+  needed: Permission | undefined,
+) => permissions.some(({ permission, allowed }) => allowed && permission === needed);
 
 export const nothingRemembered: Remembered = { seq: 0 };
 
@@ -50,17 +56,15 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...remembered, vocabulary: event };
     case "HistorySaved":
       return remembered;
-    case "NeedsPermission":
-      return { ...remembered, permission: event, status: event };
-    case "Ready": {
-      const { permission: _permission, ...rest } = remembered;
-      return { ...rest, status: event };
+    case "PermissionsChanged": {
+      const { failure, ...rest } = remembered;
+      const fixed = nowAllowed(event.permissions, failure?.permission);
+      return { ...rest, ...(failure && !fixed ? { failure } : {}), permissions: event };
     }
-    case "Failed": {
-      if (remembered.status?._tag === "Ready") return { ...remembered, failure: event };
-      const { permission: _permission, ...rest } = remembered;
-      return { ...rest, status: event };
-    }
+    case "Failed":
+      return remembered.status?._tag === "Ready"
+        ? { ...remembered, failure: event }
+        : { ...remembered, status: event };
     default:
       return { ...remembered, status: event };
   }
@@ -73,7 +77,7 @@ export const snapshot = (
     settings,
     vocabulary,
     status,
-    permission,
+    permissions,
     live,
     polishing,
     finished,
@@ -91,7 +95,7 @@ export const snapshot = (
     finished,
     notice,
     timing,
-    permission === status ? undefined : permission,
+    permissions,
     status,
     live,
     polishing,

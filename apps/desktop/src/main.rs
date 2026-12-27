@@ -25,7 +25,8 @@ fn main() {
             updates::release_page,
             updates::download_update,
             updates::install_update,
-            window::open_permission_settings
+            window::open_permission_settings,
+            window::show_window
         ])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {

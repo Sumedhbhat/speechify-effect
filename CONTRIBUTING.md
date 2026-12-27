@@ -41,8 +41,10 @@ Then install Bun, Rust and Node as above. Node must be the arm64 build, because 
 
 Speechify needs two permissions on macOS, both under System Settings → Privacy & Security:
 
-- **Accessibility**, to hear the dictation key and to paste. On first start macOS asks for it, and the window says Speechify is waiting for it, with a button that opens the right page. Turn Speechify on there and it carries on by itself within a second or two; you don't need to restart it.
-- **Microphone**, which macOS asks for the first time you dictate. If it is refused, the window says so and links to the Microphone page.
+- **Accessibility**, to hear the dictation key and to paste. macOS 27.3 and later call this page **System & App Protection Override**.
+- **Microphone**, to hear you.
+
+Until both are allowed, a screen covers the window with an **Allow** button for each. It closes by itself within a second or two of the last one; you don't need to restart Speechify.
 
 When you run from source, macOS asks on behalf of the terminal you started it from, so turn that terminal on instead.
 
