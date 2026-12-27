@@ -5,6 +5,8 @@ import {
   Microphone,
   Models,
   Paste,
+  type Permission,
+  Permissions,
   PlatformError,
   Recognizer,
 } from "@speechify/core";
@@ -19,6 +21,7 @@ import {
   Option,
   Queue,
   Ref,
+  Schedule,
   Scope,
   Stream,
 } from "effect";
@@ -39,7 +42,7 @@ interface Playing extends Sound {
   readonly played: Deferred.Deferred<void>;
 }
 
-type Turn = Playing | { readonly failure: string };
+type Turn = Playing | { readonly failure: string; readonly permission?: Permission };
 
 export const chunkCount = (audio: Float32Array) => Math.ceil(audio.length / chunkSamples);
 
@@ -109,13 +112,70 @@ export const sharedRecognizer = Effect.promise(() => (recognizer ??= loadRecogni
 
 export interface MachineOptions {
   readonly keysFail?: string;
+  readonly checksFail?: string;
   readonly holdDownload?: boolean;
+  readonly without?: ReadonlyArray<Permission>;
 }
 
-const keysFrom = (events: Queue.Queue<KeyEvent, Cause.Done>, keysFail: string | undefined) =>
-  keysFail === undefined
-    ? Layer.succeed(Keys, { events: Stream.fromQueue(events) })
+const permissionsFrom = (
+  allowed: Record<Permission, Ref.Ref<boolean>>,
+  asked: Ref.Ref<ReadonlyArray<Permission>>,
+  uncheckable: Ref.Ref<Option.Option<string>>,
+) => {
+  const state = (permission: Permission) =>
+    Effect.gen(function* () {
+      const undecided = !(yield* Ref.get(asked)).includes(permission);
+      return {
+        permission,
+        allowed: yield* Ref.get(allowed[permission]),
+        asksInPlace: permission === "Microphone" && undecided,
+        page: `System Settings > Privacy & Security > ${permission}`,
+      };
+    });
+  return Layer.succeed(Permissions, {
+    check: Effect.flatMap(
+      Ref.get(uncheckable),
+      Option.match({
+        onNone: () => Effect.all([state("Accessibility"), state("Microphone")]),
+        onSome: (message) => Effect.fail(new PlatformError({ message })),
+      }),
+    ),
+    ask: (permission) => Ref.update(asked, (before) => [...before, permission]),
+  });
+};
+
+export interface Break {
+  readonly message: string;
+  readonly opens?: boolean;
+}
+
+const keysFrom = (
+  events: Queue.Queue<KeyEvent, Cause.Done>,
+  keysFail: string | undefined,
+  broken: Ref.Ref<Option.Option<Break>>,
+) => {
+  const requireWorking = Effect.flatMap(
+    Ref.get(broken),
+    Option.match({
+      onNone: () => Effect.void,
+      onSome: ({ message }) => Effect.fail(new PlatformError({ message })),
+    }),
+  );
+  const requireOpening = Effect.flatMap(Ref.get(broken), (now) =>
+    Option.isSome(now) && now.value.opens ? Effect.void : requireWorking,
+  );
+  const untilBroken = requireWorking.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("50 millis") }),
+  );
+  return keysFail === undefined
+    ? Layer.succeed(Keys, {
+        listen: Effect.as(
+          requireOpening,
+          Stream.merge(Stream.fromQueue(events), Stream.drain(Stream.fromEffect(untilBroken))),
+        ),
+      })
     : Layer.effect(Keys, Effect.fail(new PlatformError({ message: keysFail })));
+};
 
 const modelsWith = (download: Option.Option<Deferred.Deferred<void>>) =>
   Layer.succeed(Models, {
@@ -136,10 +196,21 @@ export const makeMachine = (options: MachineOptions) =>
     const turns = yield* Queue.unbounded<Turn>();
     const pastes = yield* Queue.unbounded<string>();
     const pasteFailure = yield* Ref.make(Option.none<string>());
+    const pasteBegan = yield* Deferred.make<void>();
+    const open = yield* Deferred.make<void>();
+    yield* Deferred.succeed(open, undefined);
+    const pasteGate = yield* Ref.make(open);
     const clock = yield* Ref.make(0);
     const keysDown = yield* Ref.make(new Set<Key>());
     const heard = yield* Queue.unbounded<void>();
     const closedWithKeyDown = yield* Ref.make(0);
+    const allowed = {
+      Accessibility: yield* Ref.make(!options.without?.includes("Accessibility")),
+      Microphone: yield* Ref.make(!options.without?.includes("Microphone")),
+    };
+    const keysBroken = yield* Ref.make(Option.none<Break>());
+    const uncheckable = yield* Ref.make(Option.fromNullishOr(options.checksFail));
+    const asked = yield* Ref.make<ReadonlyArray<Permission>>([]);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
       : Option.none();
@@ -147,7 +218,10 @@ export const makeMachine = (options: MachineOptions) =>
     const microphone = Layer.succeed(Microphone, {
       open: Effect.gen(function* () {
         const turn = yield* Queue.take(turns);
-        if ("failure" in turn) return yield* new PlatformError({ message: turn.failure });
+        if ("failure" in turn) {
+          const { failure: message, permission } = turn;
+          return yield* new PlatformError({ message, ...(permission ? { permission } : {}) });
+        }
         const stopped = yield* Deferred.make<void>();
         const countIfKeyDown = Effect.flatMap(Ref.get(keysDown), (down) =>
           down.size > 0 ? Ref.update(closedWithKeyDown, (count) => count + 1) : Effect.void,
@@ -162,11 +236,16 @@ export const makeMachine = (options: MachineOptions) =>
     });
 
     const paste = Layer.succeed(Paste, {
-      paste: (text: string) =>
-        Ref.get(pasteFailure).pipe(
+      paste: (text, stillAllowed) =>
+        Deferred.succeed(pasteBegan, undefined).pipe(
+          Effect.andThen(Effect.flatMap(Ref.get(pasteGate), Deferred.await)),
+          Effect.andThen(Ref.get(pasteFailure)),
           Effect.flatMap(
             Option.match({
-              onNone: () => Queue.offer(pastes, text).pipe(Effect.asVoid),
+              onNone: () =>
+                Effect.flatMap(stillAllowed, (yes) =>
+                  yes ? Effect.asVoid(Queue.offer(pastes, text)) : Effect.void,
+                ),
               onSome: (message) => Effect.fail(new PlatformError({ message })),
             }),
           ),
@@ -174,7 +253,7 @@ export const makeMachine = (options: MachineOptions) =>
     });
 
     const layer = Layer.mergeAll(
-      keysFrom(keyEvents, options.keysFail),
+      keysFrom(keyEvents, options.keysFail, keysBroken),
       microphone,
       paste,
       modelsWith(download),
@@ -206,12 +285,27 @@ export const makeMachine = (options: MachineOptions) =>
       layer,
       key,
       play,
-      failMicrophone: (message: string) => Queue.offer(turns, { failure: message }),
+      failMicrophone: (message: string, permission?: Permission) =>
+        Queue.offer(turns, { failure: message, ...(permission ? { permission } : {}) }),
       failPastes: (message: string | undefined) =>
         Ref.set(pasteFailure, Option.fromNullishOr(message)),
+      holdPastes: Effect.gen(function* () {
+        const gate = yield* Deferred.make<void>();
+        yield* Ref.set(pasteGate, gate);
+        return {
+          began: Effect.runPromise(Deferred.await(pasteBegan)),
+          release: () => Effect.runPromise(Effect.asVoid(Deferred.succeed(gate, undefined))),
+        };
+      }),
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
       closedWithKeyDown: Ref.get(closedWithKeyDown),
+      permissions: permissionsFrom(allowed, asked, uncheckable),
+      setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
+      asked: Ref.get(asked),
+      breakChecks: (message: string) => Ref.set(uncheckable, Option.some(message)),
+      repairChecks: Ref.set(uncheckable, Option.none()),
+      breakKeys: (how: Break | undefined) => Ref.set(keysBroken, Option.fromNullishOr(how)),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,

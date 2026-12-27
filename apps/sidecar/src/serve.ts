@@ -1,6 +1,7 @@
 import {
+  Access,
   type Chat,
-  describe,
+  failure,
   Feedback,
   type Keys,
   type Microphone,
@@ -11,6 +12,7 @@ import {
   TextPipeline,
   type Timing,
   timingTracer,
+  watchPermissions,
 } from "@speechify/core";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { makeBridge } from "./bridge.ts";
@@ -38,10 +40,11 @@ export const serve = <E1, E2>(
   Effect.gen(function* () {
     const bridge = yield* makeBridge;
     yield* bridge.announceLibrary;
-    const platform = Layer.mergeAll(
-      TextPipeline.layer,
-      Layer.succeed(Feedback, { report: bridge.report }),
-    ).pipe(Layer.provideMerge(machine));
+    const feedback = Layer.succeed(Feedback, { report: bridge.report });
+    const access = Layer.succeed(Access, yield* watchPermissions.pipe(Effect.provide(feedback)));
+    const platform = Layer.mergeAll(TextPipeline.layer, feedback, access).pipe(
+      Layer.provideMerge(machine),
+    );
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(
         Effect.logInfo("dictation timed", timing),
@@ -51,7 +54,7 @@ export const serve = <E1, E2>(
     const dictation = start(recognizerFor).pipe(
       Effect.withTracer(tracer),
       Effect.provide(platform),
-      Effect.catch((error) => bridge.report({ _tag: "Failed", message: describe(error) })),
+      Effect.catch((error) => bridge.report(failure(error))),
       Effect.andThen(Effect.never),
     );
     const serveCommands = Stream.runForEach(commands, bridge.handle);

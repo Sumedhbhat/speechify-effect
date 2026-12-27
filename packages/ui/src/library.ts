@@ -1,4 +1,4 @@
-import type { Command, Entry, Message, SettingsChanges, Term } from "@speechify/core";
+import type { Command, Entry, Message, Permission, SettingsChanges, Term } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { decodeLine, encodeLine, lineEvent } from "./sidecar.ts";
@@ -60,3 +60,6 @@ export const addTerm = (term: Term) =>
 
 export const removeTerm = (written: string) =>
   ask<void>((id) => ({ _tag: "RemoveTerm", id, written }), answered, "removing the word");
+
+export const askPermission = (permission: Permission) =>
+  ask<void>((id) => ({ _tag: "AskPermission", id, permission }), answered, "asking macOS");

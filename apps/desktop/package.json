@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build --ci --config tauri.bundle.json",
+    "build": "node scripts/build-local.ts",
     "typecheck": "tsc --noEmit -p .",
     "lint": "cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings",
     "test": "cargo test --locked"
@@ -25,7 +25,14 @@
         "cache": false
       },
       "build": {
-        "cache": false
+        "cache": false,
+        "inputs": [
+          "default",
+          "^default",
+          "shared",
+          "cargo",
+          "ci"
+        ]
       }
     }
   }

@@ -2,6 +2,7 @@
   --ink: #1d1b16;
   --muted: #635c4d;
   --paper: #f6f1e6;
+  --side: #ede7d9;
   --accent: #c8553d;
   --danger: #a4161a;
   color-scheme: light dark;
@@ -13,6 +14,7 @@
     --ink: #efe8d8;
     --muted: #9a927f;
     --paper: #1b1a17;
+    --side: #23211d;
     --accent: #e07a5f;
     --danger: #ef6f6c;
   }
@@ -31,10 +33,37 @@ body {
 
 .app {
   display: grid;
+  grid-template-columns: min(13.25rem, 34vw) minmax(0, 1fr);
+  height: 100vh;
+  outline: none;
+}
+
+.sidebar {
+  display: flex;
+  overflow-wrap: anywhere;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.4rem 0.75rem 1rem;
+  overflow-y: auto;
+  background: var(--side);
+  border-right: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+}
+
+.brand {
+  padding: 0 0.65rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
-  align-content: center;
-  min-height: 100vh;
-  padding: 2rem;
+  align-content: start;
+  padding: 2.5rem max(min(2rem, 5vw), (100% - 45rem) / 2);
+  overflow-y: auto;
 }
 
 h1 {
@@ -74,36 +103,72 @@ progress {
 }
 
 .version {
+  margin-top: auto;
+  padding: 0 0.65rem;
   color: var(--muted);
   font-size: 0.8rem;
 }
 
-.app {
-  align-content: start;
-}
-
 nav {
   display: flex;
-  gap: 0.25rem;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
 nav button {
-  padding: 0.35rem 0.8rem;
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.5rem 0.65rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 0.4rem;
   background: none;
   color: var(--muted);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-nav button[aria-current="page"] {
-  border-color: var(--muted);
+nav button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
+}
+
+nav button[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--muted) 30%, transparent);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+nav svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+nav button[aria-current="page"] svg {
+  color: var(--accent);
+}
+
+.content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.content input,
+.content select {
+  max-width: 100%;
 }
 
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -300,4 +365,108 @@ nav button[aria-current="page"] {
 .release span {
   display: grid;
   gap: 0.15rem;
+}
+
+.permission-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  gap: 1rem;
+  align-content: safe center;
+  padding: 2rem;
+  overflow-y: auto;
+  background: var(--paper);
+  outline: none;
+}
+
+.permission-screen p {
+  margin: 0;
+}
+
+.permission-screen ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-screen li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.6rem;
+}
+
+.permission-screen li[data-allowed="true"] {
+  border-color: var(--muted);
+}
+
+.permission-screen li > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.permission-screen .where,
+.permission-screen .allowed {
+  color: var(--muted);
+}
+
+.permission-screen button {
+  flex-shrink: 0;
+}
+
+.permission-screen button,
+.problem button,
+.banner button {
+  justify-self: start;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+
+.problem {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.banner {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.6rem;
+}
+
+.banner .more {
+  border-color: var(--muted);
+  background: none;
+  color: var(--ink);
+}
+
+.log {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.log p {
+  margin: 0;
+}
+
+.log pre {
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

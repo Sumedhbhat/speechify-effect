@@ -1,5 +1,5 @@
 import { Effect, type Layer } from "effect";
-import { describe } from "./errors.ts";
+import { failure } from "./errors.ts";
 import { Models, type Progress, referenceModel } from "./models.ts";
 import { Feedback } from "./platform.ts";
 import type { Recognizer } from "./recognizer.ts";
@@ -39,6 +39,6 @@ export const start = <E>(recognizerFor: (modelPath: string) => Layer.Layer<Recog
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     yield* prepareAndRun(recognizerFor, feedback).pipe(
-      Effect.catch((error) => feedback.report({ _tag: "Failed", message: describe(error) })),
+      Effect.catch((error) => feedback.report(failure(error))),
     );
   });

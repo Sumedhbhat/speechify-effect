@@ -1,57 +1,18 @@
+use speechify_desktop::log::{LOG, keep_log};
 use speechify_desktop::process::{Process, start};
 use std::process::Command;
+use std::sync::mpsc::channel;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const LINE: &str = "sidecar://line";
 pub const EXIT: &str = "sidecar://exit";
 
-const LOG: &str = "speechify.log";
-const OLD_LOG: &str = "speechify.old.log";
-const LOG_LIMIT: u64 = 1_000_000;
+const LOG_DRAIN: Duration = Duration::from_secs(1);
 
-struct Log {
-    dir: std::path::PathBuf,
-    file: Option<std::fs::File>,
-    written: u64,
-}
-
-impl Log {
-    fn open(dir: &std::path::Path) -> Log {
-        let path = dir.join(LOG);
-        let written = std::fs::metadata(&path).map_or(0, |file| file.len());
-        let file = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok();
-        Log {
-            dir: dir.to_path_buf(),
-            file,
-            written,
-        }
-    }
-
-    fn write(&mut self, line: &str) {
-        use std::io::Write;
-        if self.written > LOG_LIMIT {
-            let _ = std::fs::rename(self.dir.join(LOG), self.dir.join(OLD_LOG));
-            *self = Log::open(&self.dir);
-        }
-        let written = self.file.as_mut().is_some_and(|file| writeln!(file, "{line}").is_ok());
-        if written {
-            self.written += line.len() as u64 + 1;
-        } else {
-            eprintln!("{line}");
-        }
-    }
-}
-
-fn keep_log(stderr: std::process::ChildStderr, dir: &std::path::Path) {
-    use std::io::BufRead;
-    let mut log = Log::open(dir);
-    for line in std::io::BufReader::new(stderr)
-        .lines()
-        .map_while(std::result::Result::ok)
-    {
-        log.write(&line);
-    }
-}
+#[derive(Default)]
+pub struct Exited(Mutex<Option<serde_json::Value>>);
 
 pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
     let data = app.path().app_data_dir()?;
@@ -62,7 +23,12 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
             .env("SPEECHIFY_DATA", &data),
     )?;
     app.manage(process);
-    std::thread::spawn(move || keep_log(stderr, &data));
+    app.manage(Exited::default());
+    let log = data.join(LOG);
+    let (last_lines, has_last_lines) = channel();
+    std::thread::spawn(move || {
+        let _ = last_lines.send(keep_log(stderr, &data));
+    });
     let app = app.clone();
     std::thread::spawn(move || {
         let status = output.forward(|line| {
@@ -70,7 +36,16 @@ pub fn spawn(app: &AppHandle) -> tauri::Result<()> {
                 eprintln!("speechify: the window missed a line: {error}");
             }
         });
-        let _ = app.emit(EXIT, status.and_then(|status| status.code()));
+        let lines = has_last_lines.recv_timeout(LOG_DRAIN).unwrap_or_default();
+        let exit = serde_json::json!({
+            "status": status.map(|status| status.to_string()),
+            "lines": lines,
+            "log": log,
+        });
+        if let Some(exited) = app.try_state::<Exited>() {
+            *exited.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(exit.clone());
+        }
+        let _ = app.emit(EXIT, exit);
     });
     Ok(())
 }
@@ -120,4 +95,10 @@ fn without_console(_: &mut Command) {}
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]
 pub fn send(process: State<'_, Process>, line: String) -> Result<(), String> {
     process.send(&line)
+}
+
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes managed state by value")]
+pub fn sidecar_exit(exited: State<'_, Exited>) -> Option<serde_json::Value> {
+    exited.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }

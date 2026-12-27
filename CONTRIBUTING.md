@@ -37,7 +37,16 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 xcode-select --install
 ```
 
-Then install Bun, Rust and Node as above. Node must be the arm64 build, because the microphone package has no Intel one. The first time you dictate, macOS asks for **Microphone** and **Accessibility** access. When you run from source, grant them to the terminal you started it from, then start it again.
+Then install Bun, Rust and Node as above. Node must be the arm64 build, because the microphone package has no Intel one.
+
+Speechify needs two permissions on macOS, both under System Settings → Privacy & Security:
+
+- **Accessibility**, to hear the dictation key and to paste. macOS 27.3 and later call this page **System & App Protection Override**.
+- **Microphone**, to hear you.
+
+Until both are allowed, a screen covers the window with an **Allow** button for each. It closes by itself within a second or two of the last one; you don't need to restart Speechify.
+
+When you run from source, macOS asks on behalf of the terminal you started it from, so turn that terminal on instead.
 
 ### Windows
 
@@ -66,10 +75,12 @@ If both checks pass, your setup is complete. `cargo check` compiles the desktop 
 ## 3. Run it
 
 ```sh
-bun run tauri dev
+bun run dev
 ```
 
-On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. When the window says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
+Everything built from this repository is called **Speechify Effect Local**. It has its own macOS permissions, settings and history, so it never touches an installed Speechify Effect. Both listen for the same key, so quit one while you use the other.
+
+On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. The window opens on History; the Status page shows the download. When Status says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
 
 ## 4. Check a change
 
@@ -94,11 +105,28 @@ NODE_V8_COVERAGE=$PWD/.build/coverage/node SPEECHIFY_BROWSER_COVERAGE=$PWD/.buil
 bun run coverage   # the report is in .build/coverage/report
 ```
 
-CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+CI also measures how fast a pull request that affects the program is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+
+### What CI runs
+
+`.github/workflows/ci.yml` runs on every pull request, and `.github/workflows/release.yml` calls it for every push to `main` and `release/**` and for every preview.
+
+- **Linux and Windows** run the tests, the performance check and the installer build as separate jobs. The two `Test` jobs always run and are required to merge.
+- **macOS** does all three in one job, because macOS runners can take many minutes to arrive and this way a push waits for only one. Performance goes first, because its numbers are noisier after the tests. A part that fails doesn't stop the later ones, but the job still fails.
+
+On a pull request, the `Find what changed` job asks Nx which projects are affected. The performance check runs when `@speechify/sidecar` is, and the installers are built when `@speechify/desktop` is. The tests always run. If that job fails, everything runs, as it does for every release. To see what a change would run:
+
+```sh
+bunx nx show projects --affected --base=main
+```
+
+Nx only follows files inside a project and the ones listed as its inputs. `nx.json` names the shared ones: `cargo` for the Cargo files at the root and `ci` for the workflow and its actions. If you add a file outside a project that changes what is measured or shipped, add it there.
+
+GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job never got a runner, it retries the failed jobs once. A job that ran and failed is never retried. Neither is a pull request's older commit, because the retry would cancel the newer commit's run. A newer push to a pull request cancels its older CI run, which frees its runners; pushes to `main` and `release/**` are never cancelled.
 
 ### Checking the updater
 
-Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Development builds can browse public releases. Only test installation from a packaged build on a disposable machine.
+Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Only a build with the release identifier can reach the real updater. Only test installation from a packaged build on a disposable machine.
 
 To publish a permanent preview, push a trusted branch and use **Actions → Release → Run workflow**. Select that branch and click **Run workflow**. [Release instructions](docs/releases.md) cover signing, choosing a release and switching channels.
 
@@ -117,13 +145,20 @@ The report is in `.build/mutation/report.html`. Stryker edits your files in plac
 
 The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
 
-## 5. Build an installer
+## 5. Build the app
 
 ```sh
-bunx nx run @speechify/desktop:build
+bun run build           # build Speechify Effect Local
+bun run install:local   # macOS: build it, put it in /Applications and open it
 ```
 
-The installers land in `target/release/bundle`. CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
+The app or installers land in `target/release/bundle`. Speechify Effect Local offers no updates; build it again instead. On Linux and Windows, its installer is meant for a machine without Speechify Effect: on Linux both packages contain `/usr/bin/speechify-node`, so they can't be installed together.
+
+Only CI's release build is called Speechify Effect. It adds `apps/desktop/tauri.release.json`, which holds the real name and identifier.
+
+On macOS the first build makes a signing key for this Mac in `~/.config/speechify-effect-local/signing.p12` and every later build reuses it, so macOS keeps the permissions you gave. Never commit, share or sync that file: whoever has it can sign a program that macOS treats as Speechify Effect Local, with its Accessibility and Microphone permission. If you delete it, the next build makes a new one and you allow both permissions again. It is not the release key, which only CI has.
+
+CI builds the installers for Linux, macOS and Windows on every pull request that affects the app. They use the release name, so that what gets released is what was tested, but they are not releases: don't install one over your own Speechify Effect. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
 
 A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
 
@@ -137,15 +172,18 @@ ollama pull gemma3:4b
 
 ## If something goes wrong
 
-| What you see                                                                                     | What to do                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                                 |
-| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server.        |
-| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                                 |
-| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                 |
-| The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver. |
-| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                               |
+| What you see                                                                                     | What to do                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `The system library … was not found`, or `Package … was not found in the pkg-config search path` | Install the Linux packages in step 1.                                                                                                                       |
+| rust-analyzer: `Failed to run build scripts of some packages`                                    | Run `cargo check --workspace` to see the real error, which is usually a missing package from step 1. Fix it, then restart the language server.              |
+| rust-analyzer: `Failed to discover workspace`                                                    | It started before `Cargo.toml` was there, for example on another branch. Restart the language server.                                                       |
+| `xclip` or `wl-copy` is not found                                                                | Install the Linux packages in step 1.                                                                                                                       |
+| The log says `the speech model is loaded` with `backend: CPU` on a machine with a graphics card  | On Linux, install `libvulkan1` and the Vulkan driver for your card (`mesa-vulkan-drivers` for AMD and Intel). On Windows, update the graphics driver.       |
+| `The microphone recorded only silence`                                                           | The microphone is muted, or the system hasn't allowed Speechify (or your terminal, when you run from source) to use it.                                     |
+| A screen saying `Speechify needs your permission` on macOS                                       | Choose **Allow** and turn Speechify (or your terminal, when you run from source) on in System Settings. If it is already on, turn it off and on again.      |
+| `Speechify can’t hear the dictation key`                                                         | The system stopped the key listener. Speechify tries again every second; if the message stays, quit it and open it again. The reason is in `speechify.log`. |
+| `Speechify stopped` with log lines under it                                                      | The lines are the end of `speechify.log` in the app's data folder; the window shows where. Include them when you report the problem.                        |
 
 ## Keep this guide true
 
-A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` and `.github/workflows/release.yml` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.
+A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` and `.github/actions/build-installer` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.

@@ -19,7 +19,7 @@ const switches: ReadonlyArray<{
   {
     key: "bar",
     label: "Show the bar",
-    hint: "Show the live text near the bottom of the screen while dictating.",
+    hint: "Show your microphone level near the bottom of the screen while dictating.",
   },
   {
     key: "handsFree",

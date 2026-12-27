@@ -2,8 +2,6 @@ use tauri::{AppHandle, Manager, PhysicalPosition, WebviewWindow};
 
 pub const BAR: &str = "bar";
 
-const BOTTOM_MARGIN: f64 = 72.0;
-
 pub fn prepare(app: &AppHandle) {
     #[cfg(target_os = "linux")]
     if let Some(Ok(window)) = app.get_webview_window(BAR).map(|bar| bar.gtk_window()) {
@@ -51,7 +49,7 @@ fn bottom_centre(app: &AppHandle) -> Option<PhysicalPosition<i32>> {
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
     let left = f64::from(area.position.x) + (f64::from(area.size.width) - width * scale) / 2.0;
-    let top = f64::from(area.position.y) + f64::from(area.size.height) - (height + BOTTOM_MARGIN) * scale;
+    let top = f64::from(area.position.y) + f64::from(area.size.height) - height * scale;
     Some(PhysicalPosition::new(left.round() as i32, top.round() as i32))
 }
 

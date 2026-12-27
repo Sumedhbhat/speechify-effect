@@ -1,23 +1,27 @@
 use semver::Version;
 use std::time::Duration;
-use tauri::{AppHandle, WebviewWindow, async_runtime::Mutex};
+use tauri::{AppHandle, Manager, WebviewWindow, async_runtime::Mutex};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+const RELEASED: &str = "org.sumedhbhat.speechify-effect";
 const REPOSITORY: &str = "Sumedhbhat/speechify-effect";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 const BUSY: &str = "An update is already in progress.";
 static DOWNLOAD: Mutex<Option<(Update, Vec<u8>)>> = Mutex::const_new(None);
 
-fn main_window(window: &WebviewWindow) -> Result<(), String> {
+fn may_update(window: &WebviewWindow) -> Result<(), String> {
     if window.label() != crate::window::MAIN {
         return Err("Only the main window can manage updates.".into());
+    }
+    if window.config().identifier != RELEASED {
+        return Err("Only a released Speechify Effect updates itself. Build this one again instead.".into());
     }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn release_page(window: WebviewWindow, page: Option<u32>) -> Result<String, String> {
-    main_window(&window)?;
+    may_update(&window)?;
     #[expect(deprecated, reason = "Use the same ring provider as tauri-plugin-updater")]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let base = format!("https://api.github.com/repos/{REPOSITORY}/releases");
@@ -48,7 +52,7 @@ pub async fn release_page(window: WebviewWindow, page: Option<u32>) -> Result<St
 
 #[tauri::command]
 pub async fn download_update(window: WebviewWindow, app: AppHandle, version: String) -> Result<(), String> {
-    main_window(&window)?;
+    may_update(&window)?;
     let mut download = DOWNLOAD.try_lock().map_err(|_| BUSY)?;
     *download = None;
     let selected = Version::parse(&version).map_err(|e| e.to_string())?;
@@ -85,7 +89,7 @@ pub async fn download_update(window: WebviewWindow, app: AppHandle, version: Str
 
 #[tauri::command]
 pub async fn install_update(window: WebviewWindow, app: AppHandle, version: String) -> Result<(), String> {
-    main_window(&window)?;
+    may_update(&window)?;
     let mut download = DOWNLOAD.try_lock().map_err(|_| BUSY)?;
     let (update, bytes) = download
         .take()
