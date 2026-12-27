@@ -202,10 +202,10 @@ test("a microphone that fails just after the key listener comes back stays an er
   await app.tapKey();
   expect(await app.failure()).toBe("The microphone is unplugged.");
   await app.waitFor("KeysHeard");
-  await expect(page.getByRole("alert")).toHaveText("The microphone is unplugged.");
+  await expect(page.getByRole("alert")).toHaveText(["The microphone is unplugged."]);
   const later = await page.context().newPage();
   await openWindow(app, { page: later });
-  await expect(later.getByRole("alert")).toHaveText("The microphone is unplugged.");
+  await expect(later.getByRole("alert")).toHaveText(["The microphone is unplugged."]);
 });
 
 test("a recording that can't be written down is still an error once a missing permission is allowed", async ({
@@ -240,10 +240,10 @@ test("a failed paste stays an error after the key listener comes back", async ({
   await app.breakKeys(undefined);
   await app.waitFor("Ready");
   await release();
-  await expect(page.getByRole("alert")).toHaveText("The clipboard is broken.");
+  await expect(page.getByRole("alert")).toHaveText(["The clipboard is broken."]);
   const later = await page.context().newPage();
   await openWindow(app, { page: later });
-  await expect(later.getByRole("alert")).toHaveText("The clipboard is broken.");
+  await expect(later.getByRole("alert")).toHaveText(["The clipboard is broken."]);
 });
 
 test("a microphone the system refuses is an error on History with a way to fix it", async ({
