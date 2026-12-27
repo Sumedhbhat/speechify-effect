@@ -13,16 +13,14 @@ import_identity() {
   work="$(mktemp -d)"
   keychain="$work/signing.keychain-db"
   password="$(openssl rand -hex 16)"
-  searched=()
-  while IFS= read -r known; do searched+=("$known"); done < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
-  trap 'security list-keychains -d user -s "${searched[@]}"; security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"' EXIT
+  trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"' EXIT
   printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$work/signing.p12"
   security create-keychain -p "$password" "$keychain"
   security set-keychain-settings "$keychain"
   security unlock-keychain -p "$password" "$keychain"
   security import "$work/signing.p12" -k "$keychain" -f pkcs12 -P "${MACOS_CERTIFICATE_PASSWORD:-}" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-  security list-keychains -d user -s "$keychain" "${searched[@]}"
+  if [ "${CI:-}" = true ]; then security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"; fi
   identity="$(security find-identity -p codesigning "$keychain" | awk '/^ *1\)/ { print $2; exit }')"
   if [ -z "$identity" ]; then
     echo "MACOS_CERTIFICATE_P12 holds no code signing identity." >&2

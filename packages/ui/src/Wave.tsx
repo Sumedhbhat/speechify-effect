@@ -2,11 +2,13 @@ import { type RefObject, useEffect, useRef } from "react";
 
 const heights = [0.45, 0.6, 0.78, 0.92, 1, 0.92, 0.78, 0.6, 0.45];
 const flat = 0.14;
-const rise = 0.6;
-const fall = 0.12;
-const fade = 0.92;
 const gain = 1.8;
+const riseMillis = 18;
+const fallMillis = 130;
+const fadeMillis = 200;
+const longestStepMillis = 100;
 
+const left = (step: number, millis: number) => Math.exp(-step / millis);
 const sway = (time: number, bar: number) => 0.72 + 0.28 * Math.sin(time / 150 + bar * 1.7);
 
 export const Wave = ({ level }: { readonly level: RefObject<number> }) => {
@@ -16,9 +18,13 @@ export const Wave = ({ level }: { readonly level: RefObject<number> }) => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let shown = 0;
     let frame = 0;
+    let before: number | undefined;
     const draw = (time: number) => {
-      shown += (level.current - shown) * (level.current > shown ? rise : fall);
-      level.current *= fade;
+      const step = Math.min(longestStepMillis, time - (before ?? time));
+      before = time;
+      const pace = level.current > shown ? riseMillis : fallMillis;
+      shown += (level.current - shown) * (1 - left(step, pace));
+      level.current *= left(step, fadeMillis);
       const loud = Math.min(1, shown * gain);
       heights.forEach((height, bar) => {
         const line = wave.current?.children[bar];
@@ -28,7 +34,10 @@ export const Wave = ({ level }: { readonly level: RefObject<number> }) => {
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      level.current = 0;
+    };
   }, [level]);
 
   return (

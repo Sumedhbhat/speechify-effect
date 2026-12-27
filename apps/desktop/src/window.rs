@@ -2,11 +2,14 @@ use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 pub const MAIN: &str = "main";
 
-pub fn name_main(app: &AppHandle) -> tauri::Result<()> {
-    match app.get_webview_window(MAIN) {
-        Some(window) => window.set_title(&app.package_info().name),
-        None => Ok(()),
+pub fn name_windows(app: &AppHandle) -> tauri::Result<()> {
+    let name = &app.package_info().name;
+    for (label, title) in [(MAIN, name.clone()), (crate::bar::BAR, format!("{name} bar"))] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.set_title(&title)?;
+        }
     }
+    Ok(())
 }
 
 pub fn show(app: &AppHandle) {

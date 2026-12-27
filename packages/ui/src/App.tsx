@@ -53,7 +53,8 @@ const useAttention = (status: State) => {
 export const App = () => {
   const { status, connected } = useStatus();
   const version = useAbout(getVersion);
-  const name = useAbout(getName) ?? "Speechify";
+  const known = useAbout(getName);
+  const name = known ?? "Speechify";
   const [page, setPage] = useState<Page>("History");
   const { key, handsFree } = status.settings ?? defaultSettings;
   const blocked = waitingFor(status).length > 0;
@@ -85,7 +86,7 @@ export const App = () => {
         data-connected={connected}
       >
         <Sidebar app={name} version={version} page={page} onChoose={choose} />
-        <div className="content" ref={content}>
+        <div className="content" ref={content} tabIndex={0} role="region" aria-label={page}>
           {page !== "Status" && wrong.length > 0 && (
             <aside className="banner" aria-label="Problem">
               {wrong.map((problem) => (
@@ -100,7 +101,7 @@ export const App = () => {
           {page === "History" && <History key={status.saved} />}
           {page === "Words" && <Words terms={status.terms} />}
           {page === "Settings" && <Settings choices={status.settings} />}
-          {version && status.settings && !name.endsWith(" Local") && (
+          {version && status.settings && known !== undefined && !known.endsWith(" Local") && (
             <Updates
               visible={page === "Settings"}
               preference={status.settings.channel}

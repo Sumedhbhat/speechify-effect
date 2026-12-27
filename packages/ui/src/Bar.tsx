@@ -13,7 +13,10 @@ const useBarWindow = (visible: boolean) => {
 
 export const Bar = () => {
   const level = useRef(0);
-  const hear = useCallback((heard: number) => {
+  const newest = useRef(0);
+  const hear = useCallback((heard: number, dictation: number) => {
+    if (dictation < newest.current) return;
+    newest.current = dictation;
     level.current = heard;
   }, []);
   const { status, connected } = useStatus(hear);

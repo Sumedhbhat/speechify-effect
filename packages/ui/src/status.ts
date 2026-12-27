@@ -24,6 +24,7 @@ export interface Status {
   readonly live?: Transcript;
   readonly dictation?: number;
   readonly recording?: number;
+  readonly recorded: number;
   readonly last?: string;
   readonly error?: Problem;
   readonly notice?: string;
@@ -54,7 +55,7 @@ export interface Exit {
   readonly log?: string;
 }
 
-export const initial: Status = { phase: "starting", saved: 0, pending: 0 };
+export const initial: Status = { phase: "starting", saved: 0, pending: 0, recorded: 0 };
 
 const cannotHear = "Speechify can’t hear the dictation key.";
 const keepsTrying = "It keeps trying; if this stays, quit Speechify and open it again.";
@@ -64,11 +65,18 @@ const settledPhases: ReadonlyArray<Phase> = ["ready", "listening", "polishing"];
 const later = (status: Status, dictation: number) =>
   status.dictation !== undefined && status.dictation > dictation;
 
-const recordingStopped = ({ recording, ...status }: Status, dictation: number): Status =>
-  recording !== undefined && recording > dictation ? { ...status, recording } : status;
+const recordingStarted = (status: Status, dictation: number): Status =>
+  dictation <= Math.max(status.recorded, status.recording ?? 0)
+    ? status
+    : { ...status, recording: dictation };
 
-const ended = (before: Status, dictation: number): Status => {
-  const status = recordingStopped(before, dictation);
+const recordingEnded = ({ recording, ...status }: Status, dictation: number): Status => ({
+  ...status,
+  recorded: Math.max(status.recorded, dictation),
+  ...(recording !== undefined && recording > dictation ? { recording } : {}),
+});
+
+const ended = (status: Status, dictation: number): Status => {
   if (later(status, dictation)) return status;
   const { live: _live, dictation: _dictation, error: _error, ...rest } = status;
   return { ...rest, phase: "ready" };
@@ -100,18 +108,9 @@ export const waitingFor = ({ permissions = [] }: Status) =>
   permissions.filter(({ allowed }) => !allowed).map(({ permission }) => permission);
 
 export const next = (status: Status, event: Event): Status => {
-  const {
-    live: _live,
-    dictation: _dictation,
-    recording: _recording,
-    error: _error,
-    notice: _notice,
-    ...rest
-  } = status;
-  if (event._tag === "Level")
-    return event.dictation === status.recording
-      ? status
-      : { ...status, recording: event.dictation };
+  const { live: _live, dictation: _dictation, error: _error, notice: _notice, ...rest } = status;
+  if (event._tag === "Level") return recordingStarted(status, event.dictation);
+  if (event._tag === "RecordingEnded") return recordingEnded(status, event.dictation);
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
   if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
   if (event._tag === "PermissionsChanged") return permissionsChanged(status, event.permissions);

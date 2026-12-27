@@ -107,7 +107,7 @@ CI also measures how fast each pull request is compared with the build it would 
 
 ### Checking the updater
 
-Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Development builds can browse public releases. Only test installation from a packaged build on a disposable machine.
+Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Only a build with the release identifier can reach the real updater. Only test installation from a packaged build on a disposable machine.
 
 To publish a permanent preview, push a trusted branch and use **Actions → Release → Run workflow**. Select that branch and click **Run workflow**. [Release instructions](docs/releases.md) cover signing, choosing a release and switching channels.
 
@@ -138,7 +138,8 @@ The app or installers land in `target/release/bundle`. Speechify Effect Local of
 Only CI's release build is called Speechify Effect. It adds `apps/desktop/tauri.release.json`, which holds the real name and identifier.
 
 On macOS the first build makes a signing key for this Mac in `~/.config/speechify-effect-local/signing.p12` and every later build reuses it, so macOS keeps the permissions you gave. Never commit, share or sync that file: whoever has it can sign a program that macOS treats as Speechify Effect Local, with its Accessibility and Microphone permission. If you delete it, the next build makes a new one and you allow both permissions again. It is not the release key, which only CI has.
-CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
+
+CI builds the installers for Linux, macOS and Windows on every pull request. They use the release name, so that what gets released is what was tested, but they are not releases: don't install one over your own Speechify Effect. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
 
 A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
 

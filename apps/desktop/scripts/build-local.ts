@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -47,7 +48,7 @@ const makeSigningKey = () => {
   chmodSync(folder, 0o700);
   const work = mkdtempSync(join(tmpdir(), "speechify-signing-"));
   const [config, key, cert] = ["cert.cnf", "key.pem", "cert.pem"].map((file) => join(work, file));
-  const made = join(folder, "signing.p12.new");
+  const made = join(folder, `signing.${process.pid}.new`);
   try {
     writeFileSync(config!, certificate);
     const request = ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "7300"];
@@ -55,7 +56,7 @@ const makeSigningKey = () => {
     const pack = ["pkcs12", "-export", "-inkey", key!, "-in", cert!, "-out", made];
     run(openssl, [...pack, "-passout", `pass:${signingPassword}`]);
     chmodSync(made, 0o600);
-    renameSync(made, signingKey);
+    if (!existsSync(signingKey)) linkSync(made, signingKey);
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(made, { force: true });
@@ -65,16 +66,34 @@ const makeSigningKey = () => {
 
 const sign = (app: string) => {
   if (!existsSync(signingKey)) makeSigningKey();
+  const key = readFileSync(signingKey);
+  if (key.length === 0) throw new Error(`${signingKey} is empty; delete it to make a new key`);
   run("bash", [join(desktop, "scripts", "package-macos.sh"), app, version], {
-    MACOS_CERTIFICATE_P12: readFileSync(signingKey).toString("base64"),
+    REQUIRE_SIGNING: "1",
+    MACOS_CERTIFICATE_P12: key.toString("base64"),
     MACOS_CERTIFICATE_PASSWORD: signingPassword,
   });
 };
 
-const quit = (programs: string) => {
-  spawnSync("pkill", ["-f", programs]);
+const runningFrom = (folder: string) =>
+  execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => /^\s*(\d+) (.*)$/.exec(line))
+    .filter((found) => found?.[2]?.startsWith(folder))
+    .map((found) => Number(found?.[1]));
+
+const askToStop = (pid: number) => {
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") throw cause;
+  }
+};
+
+const quit = (folder: string) => {
+  runningFrom(folder).forEach(askToStop);
   for (let waited = 0; waited < 50; waited += 1) {
-    if (spawnSync("pgrep", ["-f", programs]).status !== 0) return;
+    if (runningFrom(folder).length === 0) return;
     spawnSync("sleep", ["0.1"]);
   }
   throw new Error(`${name} is still running; quit it and try again`);
@@ -82,9 +101,23 @@ const quit = (programs: string) => {
 
 const installOnMac = (app: string) => {
   const installed = join("/Applications", `${name}.app`);
-  quit(join(installed, "Contents", "MacOS"));
-  rmSync(installed, { recursive: true, force: true });
-  run("ditto", [app, installed]);
+  const work = mkdtempSync(join("/Applications", ".speechify-effect-local-"));
+  const [next, previous] = [join(work, "next.app"), join(work, "previous.app")];
+  try {
+    run("ditto", [app, next]);
+    run("codesign", ["--verify", "--deep", "--strict", next]);
+    quit(join(installed, "Contents", "MacOS", "/"));
+    if (existsSync(installed)) renameSync(installed, previous);
+    try {
+      renameSync(next, installed);
+    } catch (cause) {
+      if (existsSync(previous)) renameSync(previous, installed);
+      throw cause;
+    }
+  } finally {
+    if (existsSync(installed) || !existsSync(previous))
+      rmSync(work, { recursive: true, force: true });
+  }
   run("open", [installed]);
   console.log(`Installed and opened ${installed}`);
 };

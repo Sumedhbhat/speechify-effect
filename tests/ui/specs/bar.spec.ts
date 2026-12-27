@@ -1,11 +1,14 @@
 import { type Page } from "@playwright/test";
-import { clips } from "@speechify/harness";
+import { type App, clips, samples } from "@speechify/harness";
 import { expect, test } from "./fixtures.ts";
 
-const [clip] = clips;
+const [clip, clipWithPauses] = clips;
 
 const noise = (loudness: number) =>
   Float32Array.from({ length: 32_000 }, () => (Math.random() * 2 - 1) * loudness * Math.sqrt(3));
+
+const joined = (...parts: ReadonlyArray<Float32Array>) =>
+  Float32Array.from(parts.flatMap((part) => [...part]));
 
 const lines = (page: Page) => page.getByLabel("Microphone level").locator("span");
 
@@ -34,39 +37,94 @@ test("the bar moves with the voice, never shows the words, then hides", async ({
   const bar = await openWindow(app, await asBar(page));
   await app.waitFor("Ready");
   await expect(lines(page)).toHaveCount(0);
-  const release = await app.pressAndHold(clip!);
-  await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(true);
-  await expect.poll(() => tallest(page)).toBeGreaterThan(8);
+  const { played, release } = await app.press(clip!);
+  await expect.poll(() => tallest(page), { intervals: [50] }).toBeGreaterThan(8);
+  expect((await bar.barRequests()).at(-1)).toBe(true);
   await app.waitFor("Heard");
   await expect(page.locator("body")).toHaveText("");
   const { left, right, top, bottom } = await margins(page);
   expect(left).toBe(right);
   expect(top).toBe(bottom);
   expect(Math.min(left, top)).toBeGreaterThanOrEqual(17);
+  await played;
   await release();
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
   await expect(lines(page)).toHaveCount(0);
+  await app.nextPaste();
 });
 
-for (const loudness of [0.003, 0.012])
-  test(`the bar stays flat through room noise of ${loudness}`, async ({
-    page,
-    launch,
-    openWindow,
-  }) => {
+const levelsIn = (app: App) =>
+  app.messages.flatMap((message) =>
+    message._tag === "Numbered" && message.event._tag === "Level" ? [message.event.level] : [],
+  );
+
+const rooms = {
+  "a quiet room": noise(0.003),
+  "a noisy room": noise(0.012),
+  "a microphone that starts with silence": joined(new Float32Array(5_120), noise(0.012)),
+  "a microphone that drops out once": joined(noise(0.012), new Float32Array(2_560), noise(0.012)),
+};
+
+for (const [room, audio] of Object.entries(rooms))
+  test(`the bar stays flat in ${room}`, async ({ page, launch, openWindow }) => {
     const app = await launch();
     await openWindow(app, await asBar(page));
     await app.waitFor("Ready");
-    const release = await app.pressAndHold(noise(loudness));
+    const release = await app.pressAndHold(audio);
     await expect(lines(page)).toHaveCount(9);
-    const levels = app.messages.flatMap((message) =>
-      message._tag === "Numbered" && message.event._tag === "Level" ? [message.event.level] : [],
-    );
-    expect(levels.length).toBeGreaterThan(5);
-    expect(Math.max(...levels)).toBe(0);
+    expect(levelsIn(app).length).toBeGreaterThan(5);
+    expect(Math.max(...levelsIn(app))).toBe(0);
     expect(await tallest(page)).toBeLessThan(4);
     await release();
+    await app.waitFor("Finished");
   });
+
+test("the bar moves for a soft voice", async ({ launch }) => {
+  const app = await launch();
+  await app.waitFor("Ready");
+  const release = await app.pressAndHold(samples(clipWithPauses!).map((sample) => sample / 10));
+  expect(levelsIn(app).filter((level) => level > 0.2).length).toBeGreaterThan(5);
+  await release();
+  await app.waitFor("Finished");
+});
+
+test("a failed paste of an earlier dictation leaves the bar up for the next", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  const bar = await openWindow(app, await asBar(page));
+  await app.waitFor("Ready");
+  await app.failPastes("The clipboard is busy.");
+  await app.hold(clip!);
+  const { played, release } = await app.press(clip!);
+  expect(await app.failure()).toBe("The clipboard is busy.");
+  await played;
+  const changes = async () =>
+    (await bar.barRequests()).filter((shown, at, all) => shown !== all[at - 1]);
+  await expect.poll(changes).toEqual([false, true, false, true]);
+  await release();
+  await app.failure();
+  await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
+});
+
+test("a cancelled tap never shows the bar, and a microphone that stops hides it", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  const bar = await openWindow(app, await asBar(page));
+  await app.waitFor("Ready");
+  await app.tap();
+  await app.waitFor("Cancelled");
+  expect(await bar.barRequests()).not.toContain(true);
+  await app.press(clip!, "RightShift", { lost: "The microphone was unplugged." });
+  await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(true);
+  expect(await app.failure()).toBe("The microphone was unplugged.");
+  await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
+});
 
 test("the bar hides if the dictation program stops mid-dictation", async ({
   page,
@@ -99,4 +157,5 @@ test("switching the bar off in Settings hides it during a dictation", async ({
   await page.getByRole("checkbox", { name: /Show the bar/ }).click();
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
   await release();
+  await app.waitFor("Finished");
 });

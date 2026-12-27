@@ -206,3 +206,14 @@ test("a local build names itself where macOS lists it, and offers no updates", a
   await expect(page.getByLabel("Polish")).toBeVisible();
   await expect(page.getByText("Update channel")).toHaveCount(0);
 });
+
+test("an app that cannot learn its own name offers no updates", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  await openWindow(await launch(), { name: "" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Polish")).toBeVisible();
+  await expect(page.getByText("Update channel")).toHaveCount(0);
+});

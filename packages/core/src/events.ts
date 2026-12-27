@@ -14,6 +14,7 @@ export const Event = Schema.TaggedUnion({
   KeysHeard: {},
   Pending: { dictations: Schema.Int },
   Level: { level: Schema.Number, dictation: Schema.Int },
+  RecordingEnded: { dictation: Schema.Int },
   Heard: { text: Transcript, dictation: Schema.Int },
   Polishing: { dictation: Schema.Int },
   Finished: { text: Schema.String, dictation: Schema.Int },

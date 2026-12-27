@@ -10,7 +10,7 @@ const reduce = (status: Status, action: Action) =>
 
 const ignore = () => {};
 
-export const useStatus = (onLevel: (level: number) => void = ignore) => {
+export const useStatus = (onLevel: (level: number, dictation: number) => void = ignore) => {
   const [status, dispatch] = useReducer(reduce, initial);
   const [connected, setConnected] = useState(false);
 
@@ -19,7 +19,7 @@ export const useStatus = (onLevel: (level: number) => void = ignore) => {
     const disconnect = connect({
       onEvent: (event) => {
         if (!active) return;
-        if (event._tag === "Level") onLevel(event.level);
+        if (event._tag === "Level") onLevel(event.level, event.dictation);
         dispatch({ event });
       },
       onExit: (exit) => active && dispatch({ exited: exit }),

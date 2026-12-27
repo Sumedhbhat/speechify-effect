@@ -29,7 +29,10 @@ mockWindows(window.speechifyWindow);
 mockIPC(
   (command, args) => {
     if (command === "plugin:app|version") return window.speechifyVersion;
-    if (command === "plugin:app|name") return window.speechifyName;
+    if (command === "plugin:app|name") {
+      if (window.speechifyName === "") throw new Error("the shell did not give its name");
+      return window.speechifyName;
+    }
     if (command === "release_page")
       return window.speechifyPage((args as { page: number | null }).page);
     if (command === "download_update")

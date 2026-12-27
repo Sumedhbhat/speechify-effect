@@ -33,13 +33,14 @@ body {
 
 .app {
   display: grid;
-  grid-template-columns: 13.25rem minmax(0, 1fr);
+  grid-template-columns: min(13.25rem, 34vw) minmax(0, 1fr);
   height: 100vh;
   outline: none;
 }
 
 .sidebar {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.4rem 0.75rem 1rem;
@@ -58,9 +59,10 @@ body {
 
 .content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-content: start;
-  padding: 2.5rem max(2rem, (100% - 45rem) / 2);
+  padding: 2.5rem max(min(2rem, 5vw), (100% - 45rem) / 2);
   overflow-y: auto;
 }
 
@@ -154,8 +156,19 @@ nav button[aria-current="page"] svg {
   color: var(--accent);
 }
 
+.content:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.content input,
+.content select {
+  max-width: 100%;
+}
+
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
