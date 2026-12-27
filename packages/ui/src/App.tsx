@@ -37,12 +37,19 @@ const useAttention = (status: State) => {
     if (before.current !== missing) showWindow();
     before.current = missing;
   }, [missing]);
-  const broken = status.phase === "failed" || (status.keysLost !== undefined && !dictating(status));
+  const failed = status.phase === "failed";
+  const broken = failed || status.keysLost !== undefined;
+  const pasting = !failed && dictating(status);
+  const shown = useRef(false);
   useEffect(() => {
-    if (!broken) return;
-    const pasted = setTimeout(showWindow, longestPasteMillis);
+    if (!broken) shown.current = false;
+    if (!broken || pasting || shown.current) return;
+    const pasted = setTimeout(() => {
+      shown.current = true;
+      showWindow();
+    }, longestPasteMillis);
     return () => clearTimeout(pasted);
-  }, [broken]);
+  }, [broken, pasting]);
 };
 
 export const App = () => {

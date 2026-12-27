@@ -196,6 +196,10 @@ export const makeMachine = (options: MachineOptions) =>
     const turns = yield* Queue.unbounded<Turn>();
     const pastes = yield* Queue.unbounded<string>();
     const pasteFailure = yield* Ref.make(Option.none<string>());
+    const pasteBegan = yield* Deferred.make<void>();
+    const open = yield* Deferred.make<void>();
+    yield* Deferred.succeed(open, undefined);
+    const pasteGate = yield* Ref.make(open);
     const clock = yield* Ref.make(0);
     const keysDown = yield* Ref.make(new Set<Key>());
     const heard = yield* Queue.unbounded<void>();
@@ -232,11 +236,16 @@ export const makeMachine = (options: MachineOptions) =>
     });
 
     const paste = Layer.succeed(Paste, {
-      paste: (text: string) =>
-        Ref.get(pasteFailure).pipe(
+      paste: (text, stillAllowed) =>
+        Deferred.succeed(pasteBegan, undefined).pipe(
+          Effect.andThen(Effect.flatMap(Ref.get(pasteGate), Deferred.await)),
+          Effect.andThen(Ref.get(pasteFailure)),
           Effect.flatMap(
             Option.match({
-              onNone: () => Queue.offer(pastes, text).pipe(Effect.asVoid),
+              onNone: () =>
+                Effect.flatMap(stillAllowed, (yes) =>
+                  yes ? Effect.asVoid(Queue.offer(pastes, text)) : Effect.void,
+                ),
               onSome: (message) => Effect.fail(new PlatformError({ message })),
             }),
           ),
@@ -280,6 +289,14 @@ export const makeMachine = (options: MachineOptions) =>
         Queue.offer(turns, { failure: message, ...(permission ? { permission } : {}) }),
       failPastes: (message: string | undefined) =>
         Ref.set(pasteFailure, Option.fromNullishOr(message)),
+      holdPastes: Effect.gen(function* () {
+        const gate = yield* Deferred.make<void>();
+        yield* Ref.set(pasteGate, gate);
+        return {
+          began: Effect.runPromise(Deferred.await(pasteBegan)),
+          release: () => Effect.runPromise(Effect.asVoid(Deferred.succeed(gate, undefined))),
+        };
+      }),
       nextPaste: Queue.take(pastes),
       pastesSoFar: Queue.clear(pastes),
       closedWithKeyDown: Ref.get(closedWithKeyDown),

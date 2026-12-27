@@ -81,7 +81,7 @@ const restore = (clipboard: Clipboard, pasted: string, previous: Option.Option<s
 const modifier = process.platform === "darwin" ? UiohookKey.Meta : UiohookKey.Ctrl;
 
 export const PasteLive = Layer.succeed(Paste, {
-  paste: (text: string) =>
+  paste: (text, stillAllowed) =>
     Effect.gen(function* () {
       const clipboard = findClipboard();
       if (!clipboard)
@@ -92,6 +92,7 @@ export const PasteLive = Layer.succeed(Paste, {
       yield* Effect.gen(function* () {
         yield* write(clipboard, text);
         yield* Effect.sleep(beforeKeys);
+        if (!(yield* stillAllowed)) return;
         yield* Effect.sync(() => uIOhook.keyTap(UiohookKey.V, [modifier]));
         yield* Effect.sleep(beforeRestore);
       }).pipe(Effect.ensuring(restore(clipboard, text, previous)));

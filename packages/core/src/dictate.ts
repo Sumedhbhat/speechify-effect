@@ -37,20 +37,21 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
     const { dictation } = press;
+    const stillAllowed = yield* allowedSince(press.losses);
     if (press.choices.polish && heard.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
     const { text, problems } = yield* pipeline.clean(heard, press.choices);
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
     yield* Deferred.succeed(written, text);
-    if (ending === "keep" || !(yield* allowedSince(press.losses))) return;
+    if (ending === "keep" || !(yield* stillAllowed)) return;
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),
         feedback.report({ _tag: "Unpolished", reason, dictation }),
       ),
     );
-    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
+    if (text !== "") yield* paste.paste(text, stillAllowed).pipe(Effect.withSpan(spans.paste));
   });
 
 const rememberOnceWritten = (written: Deferred.Deferred<string>, kept: Kept | undefined) =>

@@ -255,6 +255,7 @@ export const startApp = async (options: AppOptions = {}) => {
     failMicrophone: (message: string, permission?: Permission) =>
       perform(machine.failMicrophone(message, permission)),
     failPastes: (message: string | undefined) => perform(machine.failPastes(message)),
+    holdPastes: () => perform(machine.holdPastes),
     nextPaste: () => perform(machine.nextPaste),
     pastesSoFar: () => perform(machine.pastesSoFar),
     closedWithKeyDown: () => perform(machine.closedWithKeyDown),

@@ -183,7 +183,7 @@ test("a permission lost and given back while the model polishes keeps the words 
   }
 });
 
-test("a lost listener stays behind while an earlier dictation still waits to be pasted", async ({
+test("a lost listener waits for an earlier dictation to be pasted, then comes forward only once", async ({
   launch,
   openWindow,
 }) => {
@@ -211,6 +211,12 @@ test("a lost listener stays behind while an earlier dictation still waits to be 
     answered.resolve();
     await app.nextPaste();
     await expect.poll(() => window.timesShown()).toBe(1);
+    await app.breakKeys(undefined);
+    await app.waitFor("Ready");
+    await app.tap();
+    await app.waitFor("Cancelled");
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(await window.timesShown()).toBe(1);
   } finally {
     answered.resolve();
     await model.close();

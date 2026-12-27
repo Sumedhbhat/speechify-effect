@@ -1,5 +1,6 @@
 import { Context, Duration, Effect, Ref, Schedule, Stream, SubscriptionRef } from "effect";
 import { type PermissionState, PlatformError } from "./errors.ts";
+import type { Event } from "./events.ts";
 import { Feedback, type KeyEvent, Keys, Permissions } from "./platform.ts";
 
 type States = ReadonlyArray<PermissionState>;
@@ -7,6 +8,7 @@ type States = ReadonlyArray<PermissionState>;
 export interface Known {
   readonly states: States | undefined;
   readonly losses: number;
+  readonly unheard?: string;
 }
 
 export class Access extends Context.Service<Access, SubscriptionRef.SubscriptionRef<Known>>()(
@@ -28,9 +30,12 @@ const missing = (states: States) => states.find(({ allowed }) => !allowed);
 const allAllowed = ({ states }: Known) => states !== undefined && !missing(states);
 
 const nowKnown = (before: Known, states: States | undefined): Known => {
-  const known = { states, losses: before.losses };
-  return allAllowed(before) && !allAllowed(known) ? { states, losses: before.losses + 1 } : known;
+  const known = { ...before, states };
+  return allAllowed(before) && !allAllowed(known) ? { ...known, losses: before.losses + 1 } : known;
 };
+
+const listenerHealth = ({ unheard }: Known): Event =>
+  unheard === undefined ? { _tag: "KeysHeard" } : { _tag: "KeysLost", message: unheard };
 
 export const watchPermissions = Effect.gen(function* () {
   const permissions = yield* Permissions;
@@ -43,7 +48,7 @@ export const watchPermissions = Effect.gen(function* () {
       const before = yield* SubscriptionRef.get(access);
       if (before.states !== undefined && same(before.states, now)) return;
       yield* SubscriptionRef.set(access, nowKnown(before, now));
-      if (failed >= triesBeforeTelling) yield* feedback.report({ _tag: "KeysHeard" });
+      if (failed >= triesBeforeTelling) yield* feedback.report(listenerHealth(before));
       if (!same(before.states ?? [], now))
         yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });
     });
@@ -64,10 +69,12 @@ export const lossesSoFar = Effect.gen(function* () {
 });
 
 export const allowedSince = (losses: number) =>
-  Effect.gen(function* () {
-    const known = yield* SubscriptionRef.get(yield* Access);
-    return allAllowed(known) && known.losses === losses;
-  });
+  Effect.map(Access, (access) =>
+    Effect.map(
+      SubscriptionRef.get(access),
+      (known) => allAllowed(known) && known.losses === losses,
+    ),
+  );
 
 const untilAllowed = Effect.gen(function* () {
   const access = yield* Access;
@@ -109,6 +116,15 @@ export const keepListening = <R>(
     const keys = yield* Keys;
     const feedback = yield* Feedback;
     const failures = yield* Ref.make(0);
+    const tellHealth = (unheard: string | undefined) =>
+      Effect.gen(function* () {
+        const known = yield* SubscriptionRef.updateAndGet(access, ({ states, losses }) => ({
+          states,
+          losses,
+          ...(unheard === undefined ? {} : { unheard }),
+        }));
+        yield* feedback.report(listenerHealth(known));
+      });
     const noteLoss = (error: PlatformError) =>
       Effect.gen(function* () {
         const allowed = allAllowed(yield* SubscriptionRef.get(access));
@@ -116,7 +132,7 @@ export const keepListening = <R>(
         yield* onLost("keys");
         yield* Effect.logWarning("the dictation key could not be heard", error);
         if ((yield* Ref.updateAndGet(failures, (count) => count + 1)) >= triesBeforeTelling)
-          yield* feedback.report({ _tag: "KeysLost", message: error.message });
+          yield* tellHealth(error.message);
       });
     const handleWhileAllowed = (event: KeyEvent) =>
       Effect.flatMap(SubscriptionRef.get(access), (known) =>
@@ -124,8 +140,7 @@ export const keepListening = <R>(
       );
     const steady = Effect.gen(function* () {
       yield* Effect.sleep(steadyAfter);
-      if ((yield* Ref.get(failures)) >= triesBeforeTelling)
-        yield* feedback.report({ _tag: "KeysHeard" });
+      if ((yield* Ref.get(failures)) >= triesBeforeTelling) yield* tellHealth(undefined);
       yield* Effect.sleep(Duration.subtract(forgivenAfter, steadyAfter));
       yield* Ref.set(failures, 0);
     });

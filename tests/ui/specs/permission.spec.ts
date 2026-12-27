@@ -96,6 +96,40 @@ test("losing a permission mid-dictation keeps the words in History and pastes no
   await expect(page.getByRole("list", { name: "Dictations" }).getByRole("listitem")).toHaveCount(2);
 });
 
+test("a permission lost while the paste is being prepared stops it", async ({ launch }) => {
+  const app = await launch();
+  await app.waitFor("Ready");
+  const paste = await app.holdPastes();
+  await app.hold(clips[0]!);
+  await paste.began;
+  await app.revoke("Microphone");
+  await app.waitFor("PermissionsChanged");
+  await paste.release();
+  await app.waitFor("HistorySaved");
+  expect(await app.pastesSoFar()).toEqual([]);
+});
+
+test("permission checks that recover do not hide a listener that is still broken", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await app.waitFor("Ready");
+  await app.breakKeys({ message: "The listener is off." });
+  await app.waitFor("KeysLost");
+  await app.breakChecks("No answer.");
+  await expect(page.getByRole("alert")).toContainText("No answer.");
+  await app.eventsSoFar();
+  await app.repairChecks();
+  await expect(page.getByRole("alert")).toContainText("The listener is off.");
+  const since = await app.eventsSoFar();
+  expect(since.map(({ _tag }) => _tag)).not.toContain("KeysHeard");
+  await app.breakKeys(undefined);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("a key listener that dies pastes what you said, then is an error in front of you until it works", async ({
   page,
   launch,

@@ -43,7 +43,10 @@ export class Microphone extends Context.Service<
 export class Paste extends Context.Service<
   Paste,
   {
-    readonly paste: (text: string) => Effect.Effect<void, PlatformError>;
+    readonly paste: (
+      text: string,
+      stillAllowed: Effect.Effect<boolean>,
+    ) => Effect.Effect<void, PlatformError>;
   }
 >()("@speechify/core/Paste") {}
 
