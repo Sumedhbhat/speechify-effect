@@ -2,6 +2,7 @@
   --ink: #1d1b16;
   --muted: #635c4d;
   --paper: #f6f1e6;
+  --side: #ede7d9;
   --accent: #c8553d;
   --danger: #a4161a;
   color-scheme: light dark;
@@ -13,6 +14,7 @@
     --ink: #efe8d8;
     --muted: #9a927f;
     --paper: #1b1a17;
+    --side: #23211d;
     --accent: #e07a5f;
     --danger: #ef6f6c;
   }
@@ -31,10 +33,35 @@ body {
 
 .app {
   display: grid;
+  grid-template-columns: 13.25rem minmax(0, 1fr);
+  height: 100vh;
+  outline: none;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.4rem 0.75rem 1rem;
+  overflow-y: auto;
+  background: var(--side);
+  border-right: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+}
+
+.brand {
+  padding: 0 0.65rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.content {
+  display: grid;
   gap: 1rem;
-  align-content: center;
-  min-height: 100vh;
-  padding: 2rem;
+  align-content: start;
+  padding: 2.5rem max(2rem, (100% - 45rem) / 2);
+  overflow-y: auto;
 }
 
 h1 {
@@ -74,33 +101,57 @@ progress {
 }
 
 .version {
+  margin-top: auto;
+  padding: 0 0.65rem;
   color: var(--muted);
   font-size: 0.8rem;
 }
 
-.app {
-  align-content: start;
-  outline: none;
-}
-
 nav {
   display: flex;
-  gap: 0.25rem;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
 nav button {
-  padding: 0.35rem 0.8rem;
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.5rem 0.65rem;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: 0.4rem;
   background: none;
   color: var(--muted);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-nav button[aria-current="page"] {
-  border-color: var(--muted);
+nav button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
+}
+
+nav button[aria-current="page"] {
+  border-color: color-mix(in srgb, var(--muted) 30%, transparent);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+nav svg {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+nav button[aria-current="page"] svg {
+  color: var(--accent);
 }
 
 .page {

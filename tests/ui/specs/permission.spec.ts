@@ -138,10 +138,12 @@ test("a key listener that dies pastes what you said, then is an error in front o
   const app = await launch();
   const window = await openWindow(app);
   await app.waitFor("Ready");
-  await page.setViewportSize({ width: 440, height: 240 });
+  await page.setViewportSize({ width: 640, height: 480 });
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.mouse.move(400, 200);
   await page.mouse.wheel(0, 5_000);
-  await expect(page.getByRole("navigation")).not.toBeInViewport();
+  await expect(page.getByText("Clean up text")).not.toBeInViewport();
+  await expect(page.getByRole("navigation")).toBeInViewport({ ratio: 1 });
   const release = await app.pressAndHold(clips[0]!);
   await app.breakKeys({ message: "The listener is off." });
   expect(await app.nextPaste()).not.toBe("");
