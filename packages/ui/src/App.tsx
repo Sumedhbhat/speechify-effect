@@ -1,5 +1,5 @@
 import { defaultSettings } from "@speechify/core";
-import { getVersion } from "@tauri-apps/api/app";
+import { getName, getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { History } from "./pages/History.tsx";
@@ -14,12 +14,12 @@ import { useStatus } from "./useStatus.ts";
 const pages = ["History", "Status", "Words", "Settings"] as const;
 type Page = (typeof pages)[number];
 
-const useVersion = () => {
-  const [version, setVersion] = useState<string>();
+const useAbout = (read: () => Promise<string>) => {
+  const [known, setKnown] = useState<string>();
   useEffect(() => {
-    void getVersion().then(setVersion, () => undefined);
-  }, []);
-  return version;
+    void read().then(setKnown, () => undefined);
+  }, [read]);
+  return known;
 };
 
 const longestPasteMillis = 1_000;
@@ -54,7 +54,8 @@ const useAttention = (status: State) => {
 
 export const App = () => {
   const { status, connected } = useStatus();
-  const version = useVersion();
+  const version = useAbout(getVersion);
+  const name = useAbout(getName) ?? "Speechify";
   const [page, setPage] = useState<Page>("History");
   const { key, handsFree } = status.settings ?? defaultSettings;
   const blocked = waitingFor(status).length > 0;
@@ -69,7 +70,9 @@ export const App = () => {
 
   return (
     <>
-      {blocked && <PermissionScreen permissions={status.permissions ?? []} problems={wrong} />}
+      {blocked && (
+        <PermissionScreen app={name} permissions={status.permissions ?? []} problems={wrong} />
+      )}
       <main
         ref={main}
         tabIndex={-1}
@@ -79,14 +82,14 @@ export const App = () => {
         data-connected={connected}
       >
         <nav aria-label="Pages">
-          {pages.map((name) => (
+          {pages.map((each) => (
             <button
-              key={name}
+              key={each}
               type="button"
-              aria-current={page === name ? "page" : undefined}
-              onClick={() => setPage(name)}
+              aria-current={page === each ? "page" : undefined}
+              onClick={() => setPage(each)}
             >
-              {name}
+              {each}
             </button>
           ))}
         </nav>
@@ -104,7 +107,7 @@ export const App = () => {
         {page === "History" && <History key={status.saved} />}
         {page === "Words" && <Words terms={status.terms} />}
         {page === "Settings" && <Settings choices={status.settings} />}
-        {version && status.settings && (
+        {version && status.settings && !name.endsWith(" Local") && (
           <Updates
             visible={page === "Settings"}
             preference={status.settings.channel}

@@ -30,6 +30,7 @@ fn main() {
         ])
         .on_window_event(window::hide_main_instead_of_closing)
         .setup(|app| {
+            window::name_main(app.handle())?;
             tray::install(app.handle())?;
             bar::prepare(app.handle());
             if let Err(error) = sidecar::spawn(app.handle()) {

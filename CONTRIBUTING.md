@@ -75,8 +75,10 @@ If both checks pass, your setup is complete. `cargo check` compiles the desktop 
 ## 3. Run it
 
 ```sh
-bun run tauri dev
+bun run dev
 ```
+
+Everything built from this repository is called **Speechify Effect Local**. It has its own macOS permissions, settings and history, so it never touches an installed Speechify Effect. Both listen for the same key, so quit one while you use the other.
 
 On first start the app downloads the speech model, Parakeet Unified 0.6B (731 MB, English), and checks its hash. The window opens on History; the Status page shows the download. When Status says it is ready, hold Right Shift and speak. A press shorter than 300 ms is ignored.
 
@@ -124,13 +126,19 @@ The report is in `.build/mutation/report.html`. Stryker edits your files in plac
 
 The microphone's own test plays a clip out loud and records it, so it is skipped unless you ask for it with `SPEECHIFY_TEST_CABLE=1`, and it only passes where the speaker is looped back to the microphone. CI does that with virtual devices (on Linux, a null sink from `pulseaudio` with `libasound2-plugins`). Don't set it on your own machine unless you want to hear it.
 
-## 5. Build an installer
+## 5. Build the app
 
 ```sh
-bunx nx run @speechify/desktop:build
+bun run build           # build Speechify Effect Local
+bun run install:local   # macOS: build it, put it in /Applications and open it
 ```
 
-The installers land in `target/release/bundle`. CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
+The app or installers land in `target/release/bundle`. Speechify Effect Local offers no updates; build it again instead. On Linux and Windows, its installer is meant for a machine without Speechify Effect: on Linux both packages contain `/usr/bin/speechify-node`, so they can't be installed together.
+
+Only CI's release build is called Speechify Effect. It adds `apps/desktop/tauri.release.json`, which holds the real name and identifier.
+
+On macOS the first build makes a signing key for this Mac in `~/.config/speechify-effect-local/signing.p12` and every later build reuses it, so macOS keeps the permissions you gave. Never commit, share or sync that file: whoever has it can sign a program that macOS treats as Speechify Effect Local, with its Accessibility and Microphone permission. If you delete it, the next build makes a new one and you allow both permissions again. It is not the release key, which only CI has.
+CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
 
 A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
 

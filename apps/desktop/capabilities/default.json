@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window reads the app version and listens for sidecar events. Update commands check the window label in Rust.",
+  "description": "The main window reads the app name and version and listens for sidecar events. Update commands check the window label in Rust.",
   "windows": ["main"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:app:allow-version"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:app:allow-name",
+    "core:app:allow-version"
+  ]
 }

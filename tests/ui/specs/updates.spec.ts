@@ -191,3 +191,18 @@ test("an unreadable answer from GitHub is reported after switching channel", asy
   await expect(page.getByLabel("Update channel")).toBeEnabled();
   await expect(page.getByLabel("Update channel")).toHaveValue("Nightly");
 });
+
+test("a local build names itself where macOS lists it, and offers no updates", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const app = await launch({ without: ["Accessibility"] });
+  await openWindow(app, { name: "Speechify Effect Local" });
+  await expect(page.getByRole("dialog")).toContainText("Turn on Speechify Effect Local in");
+  await app.allow("Accessibility");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Polish")).toBeVisible();
+  await expect(page.getByText("Update channel")).toHaveCount(0);
+});

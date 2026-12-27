@@ -15,7 +15,8 @@ const pointerAt = (library: LibraryHandle, name: string): bigint =>
 const bind = () => {
   const services = koffi.load(`${frameworks}/ApplicationServices.framework/ApplicationServices`);
   const foundation = koffi.load(`${frameworks}/CoreFoundation.framework/CoreFoundation`);
-  const trusted = services.func("bool AXIsProcessTrusted()");
+  const graphics = koffi.load(`${frameworks}/CoreGraphics.framework/CoreGraphics`);
+  const trustedNow = graphics.func("bool CGPreflightPostEventAccess()");
   const trustedWith = services.func("bool AXIsProcessTrustedWithOptions(void *options)");
   const dictionary = foundation.func(
     "void *CFDictionaryCreate(void *allocator, void **keys, void **values, long count, void *keyCallBacks, void *valueCallBacks)",
@@ -30,14 +31,14 @@ const bind = () => {
       foundation.symbol("kCFTypeDictionaryKeyCallBacks"),
       foundation.symbol("kCFTypeDictionaryValueCallBacks"),
     );
-    if (!options) return trusted() as boolean;
+    if (!options) return trustedNow() as boolean;
     try {
       return trustedWith(options) as boolean;
     } finally {
       release(options);
     }
   };
-  return { trusted: () => trusted() as boolean, ask };
+  return { trusted: () => trustedNow() as boolean, ask };
 };
 
 let bound: ReturnType<typeof bind> | undefined;
