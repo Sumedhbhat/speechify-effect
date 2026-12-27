@@ -42,6 +42,14 @@ keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, codeSigning
 `;
 
+const keepFirst = (made: string) => {
+  try {
+    linkSync(made, signingKey);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "EEXIST") throw cause;
+  }
+};
+
 const makeSigningKey = () => {
   const folder = dirname(signingKey);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -56,7 +64,7 @@ const makeSigningKey = () => {
     const pack = ["pkcs12", "-export", "-inkey", key!, "-in", cert!, "-out", made];
     run(openssl, [...pack, "-passout", `pass:${signingPassword}`]);
     chmodSync(made, 0o600);
-    if (!existsSync(signingKey)) linkSync(made, signingKey);
+    keepFirst(made);
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(made, { force: true });

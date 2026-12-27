@@ -5,7 +5,9 @@ const quietestVoice = -50;
 const softVoiceRange = 12;
 const fullVoiceRange = 20;
 const piecesCompared = 50;
-const pauseShare = 0.04;
+const dipsIgnored = 2;
+const steadyPieces = 6;
+const steadyWithin = 3;
 
 const decibels = (samples: Float32Array) => {
   const energy = samples.reduce((sum, sample) => sum + sample * sample, 0);
@@ -14,17 +16,20 @@ const decibels = (samples: Float32Array) => {
 
 const roomIn = (recent: ReadonlyArray<number>) => {
   const quietestFirst = recent.toSorted((a, b) => a - b);
-  const pause = quietestFirst[Math.max(1, Math.floor(recent.length * pauseShare))];
-  return Math.min(loudestRoom, pause ?? loudestRoom);
+  return Math.min(loudestRoom, quietestFirst[dipsIgnored] ?? loudestRoom);
 };
 
+const isSteady = (pieces: ReadonlyArray<number>) =>
+  pieces.length === steadyPieces && Math.max(...pieces) - Math.min(...pieces) <= steadyWithin;
+
 export const voiceMeter = () => {
-  const recent: Array<number> = [];
+  let recent: ReadonlyArray<number> = [];
   return (samples: Float32Array) => {
     const loudness = decibels(samples);
     if (loudness < digitalSilence) return 0;
-    recent.push(loudness);
-    if (recent.length > piecesCompared) recent.shift();
+    recent = [...recent, loudness].slice(-piecesCompared);
+    const latest = recent.slice(-steadyPieces);
+    if (isSteady(latest)) recent = latest;
     const threshold = Math.max(quietestVoice, roomIn(recent) + aboveRoom);
     const reach = Math.max(softVoiceRange, Math.max(...recent) - threshold);
     const share = Math.max(0, loudness - threshold) / Math.min(fullVoiceRange, reach);

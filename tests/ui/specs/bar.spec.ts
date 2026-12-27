@@ -10,6 +10,9 @@ const noise = (loudness: number) =>
 const joined = (...parts: ReadonlyArray<Float32Array>) =>
   Float32Array.from(parts.flatMap((part) => [...part]));
 
+const droppingOut = (audio: Float32Array, from: number, length: number) =>
+  audio.fill(0, from, from + length);
+
 const lines = (page: Page) => page.getByLabel("Microphone level").locator("span");
 
 const tallest = (page: Page) =>
@@ -63,6 +66,7 @@ const rooms = {
   "a noisy room": noise(0.012),
   "a microphone that starts with silence": joined(new Float32Array(5_120), noise(0.012)),
   "a microphone that drops out once": joined(noise(0.012), new Float32Array(2_560), noise(0.012)),
+  "a microphone that drops out between two pieces": droppingOut(noise(0.012), 16_160, 2_880),
 };
 
 for (const [room, audio] of Object.entries(rooms))
@@ -78,6 +82,17 @@ for (const [room, audio] of Object.entries(rooms))
     await release();
     await app.waitFor("Finished");
   });
+
+test("the bar settles soon after a steady noise starts", async ({ launch }) => {
+  const app = await launch();
+  await app.waitFor("Ready");
+  const release = await app.pressAndHold(joined(noise(0.003), noise(0.015)));
+  const moved = levelsIn(app).findLastIndex((level) => level > 0);
+  expect(levelsIn(app).filter((level) => level > 0).length).toBeLessThanOrEqual(6);
+  expect(levelsIn(app).length - moved).toBeGreaterThan(5);
+  await release();
+  await app.waitFor("Finished");
+});
 
 test("the bar moves for a soft voice", async ({ launch }) => {
   const app = await launch();

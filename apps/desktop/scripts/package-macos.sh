@@ -20,7 +20,7 @@ import_identity() {
   security unlock-keychain -p "$password" "$keychain"
   security import "$work/signing.p12" -k "$keychain" -f pkcs12 -P "${MACOS_CERTIFICATE_PASSWORD:-}" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-  if [ "${CI:-}" = true ]; then security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"; fi
+  if [ -n "$out" ]; then security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"; fi
   identity="$(security find-identity -p codesigning "$keychain" | awk '/^ *1\)/ { print $2; exit }')"
   if [ -z "$identity" ]; then
     echo "MACOS_CERTIFICATE_P12 holds no code signing identity." >&2
