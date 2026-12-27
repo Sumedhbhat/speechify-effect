@@ -8,7 +8,7 @@ import {
   Updater,
 } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
-import { Effect, Layer } from "effect";
+import { Cause, Effect, Layer } from "effect";
 import { useState } from "react";
 import { changeSettings } from "../library.ts";
 
@@ -44,37 +44,51 @@ export const Updates = ({ version, preference, visible, dictating }: Props) => {
     setNext(undefined);
   };
 
-  const switchTo = async (value: Channel) => {
-    reset();
-    setBusy("Saving channel…");
-    try {
-      await changeSettings({ channel: value });
-    } catch (cause) {
-      setError(`Could not save the update channel. ${describe(cause)}`);
-    } finally {
-      setBusy(undefined);
-    }
+  const start = (work: Effect.Effect<void, string>) =>
+    Effect.runPromise(
+      work.pipe(
+        Effect.catchCause((cause) => Effect.sync(() => setError(describe(Cause.squash(cause))))),
+        Effect.ensuring(Effect.sync(() => setBusy(undefined))),
+      ),
+    );
+
+  const save = (value: Channel) =>
+    Effect.suspend(() => {
+      reset();
+      setBusy("Saving channel…");
+      return Effect.tryPromise({
+        try: () => changeSettings({ channel: value }),
+        catch: (cause) => `Could not save the update channel. ${describe(cause)}`,
+      });
+    });
+
+  const search = (from: Channel, page = 1) =>
+    Effect.suspend(() => {
+      if (page === 1) reset();
+      setError(undefined);
+      setBusy("Checking GitHub…");
+      return releases(from, page).pipe(
+        Effect.provide(desktop),
+        Effect.mapError((cause) => `Could not check for updates. ${describe(cause)}`),
+        Effect.andThen((result) => Effect.sync(() => show(from, result))),
+      );
+    });
+
+  const show = (from: Channel, result: Effect.Success<ReturnType<typeof releases>>) => {
+    setItems((previous) => [
+      ...(previous ?? []),
+      ...result.releases.filter(
+        (release) => !previous?.some((old) => old.version === release.version),
+      ),
+    ]);
+    setNext(result.next);
+    const latest = result.releases[0]?.version;
+    if (from !== "Preview" && latest !== version) setSelected(latest);
   };
 
-  const check = async (page = 1) => {
-    if (page === 1) reset();
-    setError(undefined);
-    setBusy("Checking GitHub…");
-    try {
-      const result = await Effect.runPromise(releases(channel, page).pipe(Effect.provide(desktop)));
-      setItems((previous) => [
-        ...(previous ?? []),
-        ...result.releases.filter(
-          (release) => !previous?.some((old) => old.version === release.version),
-        ),
-      ]);
-      setNext(result.next);
-    } catch (cause) {
-      setError(`Could not check for updates. ${describe(cause)}`);
-    } finally {
-      setBusy(undefined);
-    }
-  };
+  const switchTo = (value: Channel) => start(save(value).pipe(Effect.andThen(search(value))));
+
+  const check = (page?: number) => start(search(channel, page));
 
   const ready = selected !== undefined && downloaded === selected;
 
@@ -123,7 +137,10 @@ export const Updates = ({ version, preference, visible, dictating }: Props) => {
         </button>
       </div>
       {items?.length === 0 && (
-        <small>No signed {channel.toLowerCase()} releases are available yet.</small>
+        <small>
+          No signed {channel.toLowerCase()} releases are available yet.
+          {installed !== channel && ` You still have ${version} (${installed}).`}
+        </small>
       )}
       {items && items.length > 0 && (
         <div className="release-list" role="radiogroup" aria-label="Available releases">
