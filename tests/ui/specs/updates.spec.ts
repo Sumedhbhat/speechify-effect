@@ -50,6 +50,29 @@ test("only a chosen preview installs, including an older one on another page", a
   expect(feed.installs).toEqual(["0.2.0-preview.9"]);
 });
 
+test("loading older previews keeps a downloaded preview ready to install", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const other = release("0.2.0-preview.28", 19, "ui/window");
+  const feed = fakeUpdater([[current, other, ...Array(98).fill(nightly)], [older]]);
+  const app = await launch({ holdDownload: true });
+  await openWindow(app, { updater: feed.service, installed: "0.2.0-preview.30" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Browse previews" }).click();
+  await page.getByRole("radio", { name: /ui\/window/ }).check();
+  await page.getByRole("button", { name: "Download 0.2.0-preview.28" }).click();
+  const install = page.getByRole("button", { name: "Install 0.2.0-preview.28 and restart" });
+  await expect(install).toBeEnabled();
+  await page.getByRole("button", { name: "Load older previews" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(3);
+  await expect(page.getByRole("radio", { name: /ui\/window/ })).toBeChecked();
+  await install.click();
+  await expect(page.getByRole("status")).toHaveText("Restarting…");
+  expect(feed.installs).toEqual(["0.2.0-preview.28"]);
+});
+
 test("switching from an installed preview to Nightly offers the latest nightly, even an older one", async ({
   launch,
   openWindow,

@@ -8,7 +8,7 @@ import {
   Updater,
 } from "@speechify/core";
 import { invoke } from "@tauri-apps/api/core";
-import { Effect, Layer } from "effect";
+import { Cause, Effect, Layer } from "effect";
 import { useState } from "react";
 import { changeSettings } from "../library.ts";
 
@@ -47,7 +47,7 @@ export const Updates = ({ version, preference, visible, dictating }: Props) => {
   const start = (work: Effect.Effect<void, string>) =>
     Effect.runPromise(
       work.pipe(
-        Effect.catch((message) => Effect.sync(() => setError(message))),
+        Effect.catchCause((cause) => Effect.sync(() => setError(describe(Cause.squash(cause))))),
         Effect.ensuring(Effect.sync(() => setBusy(undefined))),
       ),
     );
@@ -82,8 +82,8 @@ export const Updates = ({ version, preference, visible, dictating }: Props) => {
       ),
     ]);
     setNext(result.next);
-    const latest = from === "Preview" ? undefined : result.releases[0]?.version;
-    if (latest !== version) setSelected(latest);
+    const latest = result.releases[0]?.version;
+    if (from !== "Preview" && latest !== version) setSelected(latest);
   };
 
   const switchTo = (value: Channel) => start(save(value).pipe(Effect.andThen(search(value))));
