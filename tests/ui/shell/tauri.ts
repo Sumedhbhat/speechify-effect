@@ -10,12 +10,18 @@ declare global {
     speechifyInstall: (version: string) => Promise<void>;
     speechifySend: (line: string) => Promise<void>;
     speechifyBarRequests: Array<boolean>;
+    speechifyOpened: Array<string>;
+    speechifyShown: number;
+    speechifyExited: unknown;
     speechifyLine: (line: string) => Promise<void>;
-    speechifyExit: (code: number | null) => Promise<void>;
+    speechifyExit: (exit: unknown) => Promise<void>;
   }
 }
 
 window.speechifyBarRequests = [];
+window.speechifyOpened = [];
+window.speechifyShown = 0;
+window.speechifyExited ??= null;
 
 mockWindows(window.speechifyWindow);
 
@@ -30,6 +36,10 @@ mockIPC(
       return window.speechifyInstall((args as { version: string }).version);
     if (command === "set_bar")
       return void window.speechifyBarRequests.push((args as { visible: boolean }).visible);
+    if (command === "open_permission_settings")
+      return void window.speechifyOpened.push((args as { permission: string }).permission);
+    if (command === "show_window") return void window.speechifyShown++;
+    if (command === "sidecar_exit") return window.speechifyExited;
     if (command === "send") return window.speechifySend((args as { line: string }).line);
     throw new Error(`the shell has no command ${command}`);
   },
@@ -37,4 +47,7 @@ mockIPC(
 );
 
 window.speechifyLine = (line) => emit("sidecar://line", line);
-window.speechifyExit = (code) => emit("sidecar://exit", code);
+window.speechifyExit = (exit) => {
+  window.speechifyExited = exit;
+  return emit("sidecar://exit", exit);
+};

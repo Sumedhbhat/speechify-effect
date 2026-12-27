@@ -11,6 +11,7 @@ const binaries = join(desktop, "binaries");
 const nativePackages = {
   decibri: join(root, "packages", "os"),
   "transcribe-cpp": join(root, "packages", "transcribe-cpp"),
+  koffi: join(root, "packages", "os"),
   "uiohook-napi": join(root, "packages", "os"),
 };
 

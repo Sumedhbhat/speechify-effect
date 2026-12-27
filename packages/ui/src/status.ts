@@ -1,4 +1,13 @@
-import type { Event, Settings, Term, Timing, Transcript } from "@speechify/core";
+import {
+  type Event,
+  nowAllowed,
+  type Permission,
+  type PermissionState,
+  type Settings,
+  type Term,
+  type Timing,
+  type Transcript,
+} from "@speechify/core";
 
 export type Phase =
   | "starting"
@@ -15,16 +24,39 @@ export interface Status {
   readonly live?: Transcript;
   readonly dictation?: number;
   readonly last?: string;
-  readonly error?: string;
+  readonly error?: Problem;
   readonly notice?: string;
   readonly timing?: Timing;
   readonly finishedDictation?: number;
   readonly settings?: Settings;
   readonly terms?: ReadonlyArray<Term>;
   readonly saved: number;
+  readonly pending: number;
+  readonly permissions?: ReadonlyArray<PermissionState>;
+  readonly keysLost?: string;
+  readonly log?: Log;
 }
 
-export const initial: Status = { phase: "starting", saved: 0 };
+export interface Problem {
+  readonly message: string;
+  readonly permission?: Permission;
+}
+
+export interface Log {
+  readonly lines: ReadonlyArray<string>;
+  readonly file?: string;
+}
+
+export interface Exit {
+  readonly status?: string;
+  readonly lines?: ReadonlyArray<string>;
+  readonly log?: string;
+}
+
+export const initial: Status = { phase: "starting", saved: 0, pending: 0 };
+
+const cannotHear = "Speechify can’t hear the dictation key.";
+const keepsTrying = "It keeps trying; if this stays, quit Speechify and open it again.";
 
 const settledPhases: ReadonlyArray<Phase> = ["ready", "listening", "polishing"];
 
@@ -43,10 +75,33 @@ const heard = (status: Status, event: Extract<Event, { _tag: "Heard" }>): Status
   return { ...fresh, phase: "listening", live: event.text, dictation: event.dictation };
 };
 
+const heardAgain = ({ keysLost: _keysLost, ...status }: Status): Status => status;
+
+const ready = (status: Status): Status => {
+  if (settledPhases.includes(status.phase)) return status;
+  const { error: _error, ...rest } = status;
+  return { ...rest, phase: "ready" };
+};
+
+const permissionsChanged = (
+  { error, ...status }: Status,
+  permissions: ReadonlyArray<PermissionState>,
+): Status => {
+  const kept = error && !(status.phase === "ready" && nowAllowed(permissions, error.permission));
+  return { ...status, ...(kept ? { error } : {}), permissions };
+};
+
+export const waitingFor = ({ permissions = [] }: Status) =>
+  permissions.filter(({ allowed }) => !allowed).map(({ permission }) => permission);
+
 export const next = (status: Status, event: Event): Status => {
   const { live: _live, dictation: _dictation, error: _error, notice: _notice, ...rest } = status;
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
   if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
+  if (event._tag === "PermissionsChanged") return permissionsChanged(status, event.permissions);
+  if (event._tag === "KeysLost") return { ...status, keysLost: event.message };
+  if (event._tag === "KeysHeard") return heardAgain(status);
+  if (event._tag === "Pending") return { ...status, pending: event.dictations };
   if (event._tag === "HistorySaved") return { ...status, saved: status.saved + 1 };
   if (event._tag === "Polishing")
     return later(status, event.dictation) ? status : { ...status, phase: "polishing" };
@@ -66,7 +121,7 @@ export const next = (status: Status, event: Event): Status => {
     case "Loading":
       return { ...rest, phase: "loading" };
     case "Ready":
-      return { ...rest, phase: "ready" };
+      return ready(status);
     case "Heard":
       return heard(status, event);
     case "Finished": {
@@ -75,17 +130,41 @@ export const next = (status: Status, event: Event): Status => {
     }
     case "Cancelled":
       return ended(status, event.dictation);
-    case "Failed":
+    case "Failed": {
+      const settled = settledPhases.includes(status.phase);
       return {
         ...rest,
-        phase: settledPhases.includes(status.phase) ? "ready" : "failed",
-        error: event.message,
+        phase: settled ? "ready" : "failed",
+        error: event.permission
+          ? { message: event.message, permission: event.permission }
+          : { message: event.message },
       };
+    }
   }
 };
 
-export const stopped = ({ live: _live, ...status }: Status): Status => ({
+const stopMessage = (exit: Exit) =>
+  exit.status
+    ? `The dictation program stopped (${exit.status}).`
+    : "The dictation program stopped.";
+
+export const stopped = (
+  { live: _live, permissions: _permissions, keysLost: _keysLost, ...status }: Status,
+  exit: Exit,
+): Status => ({
   ...status,
+  pending: 0,
   phase: "failed",
-  error: status.error ?? "The dictation program stopped.",
+  error: { message: stopMessage(exit) },
+  log: { lines: exit.lines ?? [], ...(exit.log ? { file: exit.log } : {}) },
 });
+
+export const problems = ({ keysLost, error }: Status): ReadonlyArray<Problem> => [
+  ...(keysLost === undefined ? [] : [{ message: `${cannotHear} ${keysLost} ${keepsTrying}` }]),
+  ...(error ? [error] : []),
+];
+
+export const dictating = ({ pending }: Status) => pending > 0;
+
+export const unheard = ({ keysLost, phase }: Status) =>
+  keysLost !== undefined && (phase === "ready" || phase === "loading");

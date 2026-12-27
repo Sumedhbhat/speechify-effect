@@ -80,6 +80,7 @@ progress {
 
 .app {
   align-content: start;
+  outline: none;
 }
 
 nav {
@@ -300,4 +301,108 @@ nav button[aria-current="page"] {
 .release span {
   display: grid;
   gap: 0.15rem;
+}
+
+.permission-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  gap: 1rem;
+  align-content: safe center;
+  padding: 2rem;
+  overflow-y: auto;
+  background: var(--paper);
+  outline: none;
+}
+
+.permission-screen p {
+  margin: 0;
+}
+
+.permission-screen ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-screen li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.6rem;
+}
+
+.permission-screen li[data-allowed="true"] {
+  border-color: var(--muted);
+}
+
+.permission-screen li > div {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.permission-screen .where,
+.permission-screen .allowed {
+  color: var(--muted);
+}
+
+.permission-screen button {
+  flex-shrink: 0;
+}
+
+.permission-screen button,
+.problem button,
+.banner button {
+  justify-self: start;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+
+.problem {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.banner {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--danger);
+  border-radius: 0.6rem;
+}
+
+.banner .more {
+  border-color: var(--muted);
+  background: none;
+  color: var(--ink);
+}
+
+.log {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.log p {
+  margin: 0;
+}
+
+.log pre {
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--muted) 15%, transparent);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

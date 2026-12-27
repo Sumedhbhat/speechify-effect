@@ -1,17 +1,26 @@
+import type { Permission, PermissionState } from "./errors.ts";
 import type { Event, Message } from "./events.ts";
 
 export interface Remembered {
   readonly seq: number;
   readonly status?: Event;
+  readonly permissions?: Extract<Event, { _tag: "PermissionsChanged" }>;
+  readonly keysLost?: Event;
+  readonly pending?: Event;
   readonly live?: Extract<Event, { _tag: "Heard" }>;
   readonly polishing?: Event;
   readonly finished?: Event;
   readonly notice?: Event;
   readonly timing?: Event;
-  readonly failure?: Event;
+  readonly failure?: Extract<Event, { _tag: "Failed" }>;
   readonly settings?: Event;
   readonly vocabulary?: Event;
 }
+
+export const nowAllowed = (
+  permissions: ReadonlyArray<PermissionState>,
+  needed: Permission | undefined,
+) => permissions.some(({ permission, allowed }) => allowed && permission === needed);
 
 export const nothingRemembered: Remembered = { seq: 0 };
 
@@ -49,10 +58,25 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...remembered, vocabulary: event };
     case "HistorySaved":
       return remembered;
-    case "Failed":
-      return remembered.status?._tag === "Ready"
-        ? { ...remembered, failure: event }
-        : { ...remembered, status: event };
+    case "PermissionsChanged": {
+      const { failure, ...rest } = remembered;
+      const fixed = nowAllowed(event.permissions, failure?.permission);
+      return { ...rest, ...(failure && !fixed ? { failure } : {}), permissions: event };
+    }
+    case "KeysHeard": {
+      const { keysLost: _keysLost, ...rest } = remembered;
+      return rest;
+    }
+    case "Pending":
+      return { ...remembered, pending: event };
+    case "KeysLost":
+      return { ...remembered, keysLost: event };
+    case "Failed": {
+      const { live: _live, polishing: _polishing, ...rest } = remembered;
+      return rest.status?._tag === "Ready"
+        ? { ...rest, failure: event }
+        : { ...rest, status: event };
+    }
     default:
       return { ...remembered, status: event };
   }
@@ -65,6 +89,9 @@ export const snapshot = (
     settings,
     vocabulary,
     status,
+    permissions,
+    keysLost,
+    pending,
     live,
     polishing,
     finished,
@@ -76,7 +103,18 @@ export const snapshot = (
   _tag: "Snapshot",
   id,
   seq,
-  events: [settings, vocabulary, finished, notice, timing, status, live, polishing, failure].filter(
-    (event) => event !== undefined,
-  ),
+  events: [
+    settings,
+    vocabulary,
+    finished,
+    notice,
+    timing,
+    permissions,
+    status,
+    live,
+    polishing,
+    failure,
+    pending,
+    keysLost,
+  ].filter((event) => event !== undefined),
 });

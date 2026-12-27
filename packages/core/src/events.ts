@@ -1,20 +1,25 @@
 import { Schema } from "effect";
+import { Permission, PermissionState } from "./errors.ts";
 import { Entry, Settings, SettingsChanges } from "./library.ts";
 import { Term, Vocabulary } from "./text/terms.ts";
 import { Timing } from "./timing.ts";
 import { Transcript } from "./transcript.ts";
 
 export const Event = Schema.TaggedUnion({
+  PermissionsChanged: { permissions: Schema.Array(PermissionState) },
   Downloading: { received: Schema.Number, total: Schema.Number },
   Loading: {},
   Ready: {},
+  KeysLost: { message: Schema.String },
+  KeysHeard: {},
+  Pending: { dictations: Schema.Int },
   Heard: { text: Transcript, dictation: Schema.Int },
   Polishing: { dictation: Schema.Int },
   Finished: { text: Schema.String, dictation: Schema.Int },
   Unpolished: { reason: Schema.String, dictation: Schema.Int },
   Timed: { timing: Timing, dictation: Schema.Int },
   Cancelled: { dictation: Schema.Int },
-  Failed: { message: Schema.String },
+  Failed: { message: Schema.String, permission: Schema.optionalKey(Permission) },
   SettingsChanged: { settings: Settings },
   VocabularyChanged: { terms: Vocabulary },
   HistorySaved: {},
@@ -27,6 +32,7 @@ export const Command = Schema.TaggedUnion({
   ChangeSettings: { id: Schema.String, changes: SettingsChanges },
   AddTerm: { id: Schema.String, term: Term },
   RemoveTerm: { id: Schema.String, written: Schema.String },
+  AskPermission: { id: Schema.String, permission: Permission },
 });
 export type Command = typeof Command.Type;
 

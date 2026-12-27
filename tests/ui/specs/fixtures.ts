@@ -11,18 +11,27 @@ const { version } = JSON.parse(
 
 const coverageDir = process.env.SPEECHIFY_BROWSER_COVERAGE;
 
+interface Exit {
+  readonly status: string;
+  readonly lines: ReadonlyArray<string>;
+  readonly log: string;
+}
+
 interface WindowOptions {
   readonly page?: Page;
   readonly path?: string;
   readonly label?: string;
   readonly holdReplay?: boolean;
+  readonly unreachable?: boolean;
   readonly installed?: string;
   readonly updater?: Updater["Service"];
+  readonly exit?: Exit;
+  readonly crashedBefore?: Exit;
 }
 
 const isSnapshot = (line: string) => (JSON.parse(line) as { _tag: string })._tag === "Snapshot";
 
-const deliverTo = (page: Page, app: App, replay: Hold | undefined) => {
+const deliverTo = (page: Page, app: App, replay: Hold | undefined, exit: WindowOptions["exit"]) => {
   let delivered = Promise.resolve();
   const deliver = (work: () => Promise<unknown>) => {
     delivered = delivered.then(work).then(
@@ -38,7 +47,7 @@ const deliverTo = (page: Page, app: App, replay: Hold | undefined) => {
   });
   void app.exited.then(() => {
     stop();
-    deliver(() => page.evaluate(() => window.speechifyExit(0)));
+    deliver(() => page.evaluate((payload) => window.speechifyExit(payload), exit ?? null));
   });
 };
 
@@ -64,7 +73,16 @@ const holding = (): Hold => {
 const connect = async (
   page: Page,
   app: App,
-  { path = "/", label = "main", holdReplay = false, installed = version, updater }: WindowOptions,
+  {
+    path = "/",
+    label = "main",
+    holdReplay = false,
+    unreachable = false,
+    installed = version,
+    updater,
+    exit,
+    crashedBefore,
+  }: WindowOptions,
 ) => {
   let attached = false;
   if (updater) {
@@ -74,7 +92,8 @@ const connect = async (
   }
   const replay = holdReplay ? holding() : undefined;
   await page.exposeBinding("speechifySend", (_source, line: string) => {
-    if (!attached) deliverTo(page, app, replay);
+    if (unreachable) throw new Error("Broken pipe");
+    if (!attached) deliverTo(page, app, replay, exit ?? crashedBefore);
     attached = true;
     return app.sendLine(line);
   });
@@ -83,10 +102,18 @@ const connect = async (
     speechifyVersion: installed,
   });
   await page.addInitScript({ path: shellScript });
+  if (crashedBefore)
+    await page.addInitScript(
+      (exited) => Object.assign(window, { speechifyExited: exited }),
+      crashedBefore,
+    );
   await page.goto(path);
   await page.locator('main[data-connected="true"]').waitFor();
   return {
     barRequests: () => page.evaluate(() => window.speechifyBarRequests),
+    timesShown: () => page.evaluate(() => window.speechifyShown),
+    exit: (how: Exit) => page.evaluate((payload) => window.speechifyExit(payload), how),
+    settingsOpened: () => page.evaluate(() => window.speechifyOpened),
     replayHeld: () => replay?.held ?? Promise.resolve(),
     releaseReplay: () => replay?.release(),
   };
