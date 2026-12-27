@@ -109,13 +109,13 @@ bunx nx show projects --affected --base=main
 
 Nx only follows files inside a project and the ones listed as its inputs. `nx.json` names the shared ones: `cargo` for the Cargo files at the root and `ci` for the workflow and its actions. If you add a file outside a project that changes what is measured or shipped, add it there.
 
+GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job never got a runner, it retries the failed jobs once. A job that ran and failed is never retried. A newer push to a pull request cancels its older CI run, which frees its runners; pushes to `main` and `release/**` are never cancelled.
+
 ### Checking the updater
 
 Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel selection, paging and rollback through the real Settings window with a fake release feed and installer. No signing key or GitHub access is needed. Development builds can browse public releases. Only test installation from a packaged build on a disposable machine.
 
 To publish a permanent preview, push a trusted branch and use **Actions → Release → Run workflow**. Select that branch and click **Run workflow**. [Release instructions](docs/releases.md) cover signing, choosing a release and switching channels.
-
-GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job never got a runner, it retries the failed jobs once. A job that ran and failed is never retried. A newer push to a pull request cancels its older CI and release runs, which frees their runners; pushes to `main` and `release/**` are never cancelled.
 
 ### Mutation testing
 
