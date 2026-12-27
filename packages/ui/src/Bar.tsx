@@ -1,33 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useStatus } from "./useStatus.ts";
+import { Wave } from "./Wave.tsx";
 
-const visibleCharacters = 60;
-
-const tail = (text: string, count: number) => (count <= 0 ? "" : text.slice(-count));
-
-const useBarWindow = (dictating: boolean) => {
+const useBarWindow = (visible: boolean) => {
   useEffect(() => {
-    invoke("set_bar", { visible: dictating }).catch((cause: unknown) =>
+    invoke("set_bar", { visible }).catch((cause: unknown) =>
       console.warn("speechify: the bar could not be shown or hidden", cause),
     );
-  }, [dictating]);
+  }, [visible]);
 };
 
 export const Bar = () => {
-  const { status, connected } = useStatus();
-  const live = status.live;
-  useBarWindow(live !== undefined && status.settings?.bar !== false);
-  const tentative = tail(live?.tentative ?? "", visibleCharacters);
-  const committed = tail(live?.committed ?? "", visibleCharacters - tentative.length);
+  const level = useRef(0);
+  const hear = useCallback((heard: number) => {
+    level.current = heard;
+  }, []);
+  const { status, connected } = useStatus(hear);
+  const visible = status.recording !== undefined && status.settings?.bar !== false;
+  useBarWindow(visible);
 
   return (
     <main className="bar" data-connected={connected} aria-label="Dictation bar">
-      <span className="dot" aria-hidden="true" />
-      <p className="bar-text" aria-label="Live text">
-        {committed}
-        <span className="tentative">{tentative}</span>
-      </p>
+      {visible && (
+        <div className="pill">
+          <Wave level={level} />
+        </div>
+      )}
     </main>
   );
 };

@@ -1,21 +1,28 @@
-import { type Locator, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 import { clips } from "@speechify/harness";
 import { expect, test } from "./fixtures.ts";
 
 const [clip] = clips;
 
-const insideOf = async (inner: Locator, outer: Locator) => {
-  const [a, b] = await Promise.all([inner.boundingBox(), outer.boundingBox()]);
-  if (!a || !b) return false;
-  return a.x >= b.x - 1 && a.x + a.width <= b.x + b.width + 1;
-};
+const lines = (page: Page) => page.getByLabel("Microphone level").locator("span");
+
+const tallest = (page: Page) =>
+  lines(page).evaluateAll((all) =>
+    Math.max(0, ...all.map((line) => line.getBoundingClientRect().height)),
+  );
+
+const margins = (page: Page) =>
+  page.locator(".pill").evaluate((pill) => {
+    const { left, right, top, bottom } = pill.getBoundingClientRect();
+    return { left, right: innerWidth - right, top, bottom: innerHeight - bottom };
+  });
 
 const asBar = async (page: Page) => {
-  await page.setViewportSize({ width: 420, height: 64 });
+  await page.setViewportSize({ width: 200, height: 80 });
   return { page, path: "/bar.html", label: "bar" };
 };
 
-test("the bar shows the live end of what is said while dictating, then hides", async ({
+test("the bar moves with the voice, never shows the words, then hides", async ({
   page,
   launch,
   openWindow,
@@ -23,17 +30,22 @@ test("the bar shows the live end of what is said while dictating, then hides", a
   const app = await launch();
   const bar = await openWindow(app, await asBar(page));
   await app.waitFor("Ready");
-  const text = page.getByLabel("Live text");
+  await expect(lines(page)).toHaveCount(0);
   const release = await app.pressAndHold(clip!);
-  await expect(text).not.toBeEmpty();
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(true);
-  await expect.poll(() => insideOf(text.locator(".tentative"), text)).toBe(true);
+  await expect.poll(() => tallest(page)).toBeGreaterThan(8);
+  await app.waitFor("Heard");
+  await expect(page.locator("body")).toHaveText("");
+  const { left, right, top, bottom } = await margins(page);
+  expect(left).toBe(right);
+  expect(top).toBe(bottom);
+  expect(Math.min(left, top)).toBeGreaterThanOrEqual(17);
   await release();
-  await expect(text).toHaveText("");
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
+  await expect(lines(page)).toHaveCount(0);
 });
 
-test("the bar hides and clears if the dictation program stops mid-dictation", async ({
+test("the bar hides if the dictation program stops mid-dictation", async ({
   page,
   launch,
   openWindow,
@@ -44,8 +56,8 @@ test("the bar hides and clears if the dictation program stops mid-dictation", as
   await app.pressAndHold(clip!);
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(true);
   await app.close();
-  await expect(page.getByLabel("Live text")).toHaveText("");
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
+  await expect(lines(page)).toHaveCount(0);
 });
 
 test("switching the bar off in Settings hides it during a dictation", async ({

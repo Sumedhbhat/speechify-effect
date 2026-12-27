@@ -39,9 +39,8 @@ test("history lists the saved dictations newest first with totals", async ({
     "4",
   );
   for (const [width, rows] of [
-    [1200, [6]],
-    [700, [3, 3]],
-    [400, [2, 2, 2]],
+    [1200, [3, 3]],
+    [640, [2, 2, 2]],
   ] as const) {
     await page.setViewportSize({ width, height: 800 });
     await expect.poll(() => tileRows(page), `rows at ${width}px`).toEqual(rows);

@@ -6,7 +6,11 @@ import type { Kept } from "./unfinished.ts";
 
 export const longest = 20 * 60 * sampleRate;
 
-export const keep = (recording: Recording, kept: Kept | undefined) =>
+export const keep = (
+  recording: Recording,
+  kept: Kept | undefined,
+  onAudio: (audio: Float32Array) => Effect.Effect<void>,
+) =>
   Effect.gen(function* () {
     const heard = yield* Queue.unbounded<Float32Array, PlatformError | Cause.Done>();
     const capped = yield* Deferred.make<void>();
@@ -38,6 +42,7 @@ export const keep = (recording: Recording, kept: Kept | undefined) =>
         count += audio.length;
         yield* write(audio);
         yield* Queue.offer(heard, audio);
+        yield* onAudio(audio);
         if (count < longest) return true;
         yield* cap;
         return false;

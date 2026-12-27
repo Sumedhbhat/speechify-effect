@@ -57,6 +57,7 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
     case "VocabularyChanged":
       return { ...remembered, vocabulary: event };
     case "HistorySaved":
+    case "Level":
       return remembered;
     case "PermissionsChanged": {
       const { failure, ...rest } = remembered;

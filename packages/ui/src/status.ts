@@ -23,6 +23,7 @@ export interface Status {
   readonly progress?: number;
   readonly live?: Transcript;
   readonly dictation?: number;
+  readonly recording?: number;
   readonly last?: string;
   readonly error?: Problem;
   readonly notice?: string;
@@ -63,7 +64,11 @@ const settledPhases: ReadonlyArray<Phase> = ["ready", "listening", "polishing"];
 const later = (status: Status, dictation: number) =>
   status.dictation !== undefined && status.dictation > dictation;
 
-const ended = (status: Status, dictation: number): Status => {
+const recordingStopped = ({ recording, ...status }: Status, dictation: number): Status =>
+  recording !== undefined && recording > dictation ? { ...status, recording } : status;
+
+const ended = (before: Status, dictation: number): Status => {
+  const status = recordingStopped(before, dictation);
   if (later(status, dictation)) return status;
   const { live: _live, dictation: _dictation, error: _error, ...rest } = status;
   return { ...rest, phase: "ready" };
@@ -95,7 +100,18 @@ export const waitingFor = ({ permissions = [] }: Status) =>
   permissions.filter(({ allowed }) => !allowed).map(({ permission }) => permission);
 
 export const next = (status: Status, event: Event): Status => {
-  const { live: _live, dictation: _dictation, error: _error, notice: _notice, ...rest } = status;
+  const {
+    live: _live,
+    dictation: _dictation,
+    recording: _recording,
+    error: _error,
+    notice: _notice,
+    ...rest
+  } = status;
+  if (event._tag === "Level")
+    return event.dictation === status.recording
+      ? status
+      : { ...status, recording: event.dictation };
   if (event._tag === "SettingsChanged") return { ...status, settings: event.settings };
   if (event._tag === "VocabularyChanged") return { ...status, terms: event.terms };
   if (event._tag === "PermissionsChanged") return permissionsChanged(status, event.permissions);
@@ -149,7 +165,13 @@ const stopMessage = (exit: Exit) =>
     : "The dictation program stopped.";
 
 export const stopped = (
-  { live: _live, permissions: _permissions, keysLost: _keysLost, ...status }: Status,
+  {
+    live: _live,
+    recording: _recording,
+    permissions: _permissions,
+    keysLost: _keysLost,
+    ...status
+  }: Status,
   exit: Exit,
 ): Status => ({
   ...status,
