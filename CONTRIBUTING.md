@@ -92,7 +92,22 @@ NODE_V8_COVERAGE=$PWD/.build/coverage/node SPEECHIFY_BROWSER_COVERAGE=$PWD/.buil
 bun run coverage   # the report is in .build/coverage/report
 ```
 
-CI also measures how fast each pull request is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+CI also measures how fast a pull request that affects the program is compared with the build it would merge into, and comments the numbers. [docs/performance.md](docs/performance.md) explains what is measured and how far to trust it.
+
+### What CI runs
+
+`.github/workflows/ci.yml` runs on every pull request, and `.github/workflows/release.yml` calls it for every push to `main` and `release/**` and for every preview.
+
+- **Linux and Windows** run the tests, the performance check and the installer build as separate jobs. The two `Test` jobs always run and are required to merge.
+- **macOS** does all three in one job, because macOS runners can take many minutes to arrive and this way a push waits for only one. Performance goes first, because its numbers are noisier after the tests. A part that fails doesn't stop the later ones, but the job still fails.
+
+On a pull request, the `Find what changed` job asks Nx which projects are affected. The performance check runs when `@speechify/sidecar` is, and the installers are built when `@speechify/desktop` is. The tests always run. If that job fails, everything runs, as it does for every release. To see what a change would run:
+
+```sh
+bunx nx show projects --affected --base=main
+```
+
+Nx only follows files inside a project and the ones listed as its inputs. `nx.json` names the shared ones: `cargo` for the Cargo files at the root and `ci` for the workflow and its actions. If you add a file outside a project that changes what is measured or shipped, add it there.
 
 ### Checking the updater
 
@@ -121,7 +136,7 @@ The microphone's own test plays a clip out loud and records it, so it is skipped
 bunx nx run @speechify/desktop:build
 ```
 
-The installers land in `target/release/bundle`. CI builds one for Linux, macOS and Windows on every pull request. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
+The installers land in `target/release/bundle`. CI builds one for Linux, macOS and Windows on every pull request that affects the app. [docs/releases.md](docs/releases.md) covers versions, signing and publishing.
 
 A program or library the finished app needs on Linux must also be listed under `bundle.linux.deb.depends` in `apps/desktop/tauri.conf.json`. People who install the `.deb` don't have the packages from step 1, so a missing entry only breaks on their machine.
 
@@ -146,4 +161,4 @@ ollama pull gemma3:4b
 
 ## Keep this guide true
 
-A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` and `.github/workflows/release.yml` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.
+A pull request that changes what someone has to install, or how they run or check the project, updates this file in the same pull request. Every Linux package that `.github/workflows/ci.yml` and `.github/actions/build-installer` installs must be listed here too. CI installs from its own list, so it won't notice one missing from this guide.

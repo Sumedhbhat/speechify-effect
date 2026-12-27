@@ -2,9 +2,17 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
+    inputs:
+      version:
+        description: The version to release. Installers are then signed for real.
+        type: string
+        required: true
+    secrets:
+      signing_p12:
+        required: false
+      signing_password:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -15,6 +23,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Find what changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      performance: ${{ steps.affected.outputs.performance }}
+      installer: ${{ steps.affected.outputs.installer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name == 'pull_request'
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: "24.21.0"
+      - name: Install packages
+        if: github.event_name == 'pull_request'
+        run: bun install --frozen-lockfile
+      - name: Ask Nx which projects the pull request affects
+        id: affected
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          affected="$(bunx nx show projects --affected --base=HEAD^1 --head=HEAD --json)"
+          echo "Affected projects: $affected"
+          {
+            echo "performance=$(jq 'any(. == "@speechify/sidecar")' <<<"$affected")"
+            echo "installer=$(jq 'any(. == "@speechify/desktop")' <<<"$affected")"
+          } | tee -a "$GITHUB_OUTPUT"
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -25,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: [ubuntu-24.04, windows-2025]
     defaults:
       run:
         shell: bash
@@ -73,7 +117,6 @@ jobs:
         working-directory: tests/ui
         run: bunx playwright install --with-deps chromium
       - name: Test without a microphone
-        if: runner.os != 'macOS'
         run: node --test tests/e2e/src/microphone.test.ts
         env:
           SPEECHIFY_TEST_CABLE: ""
@@ -90,18 +133,6 @@ jobs:
       - name: Loop the speaker back to a virtual microphone (Windows)
         if: runner.os == 'Windows'
         uses: LABSN/sound-ci-helpers@8d23f568d34e481a2ce2bc94445795476d29b53a # 2026-11-30
-      - name: Loop the speaker back to a virtual microphone (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install blackhole-2ch switchaudio-osx
-          sudo killall coreaudiod
-          for attempt in {1..20}; do
-            if SwitchAudioSource -a | grep -q "BlackHole 2ch"; then break; fi
-            sleep 1
-          done
-          SwitchAudioSource -a
-          SwitchAudioSource -t output -s "BlackHole 2ch"
-          SwitchAudioSource -t input -s "BlackHole 2ch"
       - name: Let desktop apps use the microphone
         if: runner.os == 'Windows'
         shell: pwsh
@@ -123,19 +154,39 @@ jobs:
         if: runner.os == 'Linux'
         run: bun run coverage
       - name: Test dictation and the shell
-        if: runner.os != 'Linux'
+        if: runner.os == 'Windows'
         run: bunx nx run-many -t test -p @speechify/e2e @speechify/desktop --output-style=stream
 
   performance:
     name: Performance (${{ matrix.os }})
-    if: github.event_name != 'push' || github.workflow == 'Release'
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.performance != 'false' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     continue-on-error: ${{ github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/perf-setup
+      - uses: ./.github/actions/measure-performance
+
+  installer:
+    name: Build ${{ matrix.platform }} installer
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.installer != 'false' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, os: ubuntu-24.04, bundles: deb }
+          - { platform: windows, os: windows-2025, bundles: nsis }
     defaults:
       run:
         shell: bash
@@ -143,28 +194,102 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/perf-setup
-      - name: Measure this branch against its base, side by side
-        if: github.event_name == 'pull_request'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.21.0"
+      - name: Install packages
+        run: bun install --frozen-lockfile
+      - name: Build the installer
+        id: build
+        uses: ./.github/actions/build-installer
+        with:
+          bundles: ${{ matrix.bundles }}
+          version: ${{ inputs.version }}
+      - name: Collect the installer
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          VERSION: ${{ steps.build.outputs.version }}
         run: |
-          node tests/perf/src/measure.ts --side head=. --side "base=$BASE" --confirm --unless-same \
-            --out ".build/perf/results/samples-${{ runner.os }}.jsonl"
-      - name: Measure this commit
-        if: github.event_name != 'pull_request'
-        run: node tests/perf/src/measure.ts --side head=. --out ".build/perf/results/samples-${{ runner.os }}.jsonl"
+          mkdir -p artifacts
+          case "$RUNNER_OS" in
+            Linux) cp target/release/bundle/deb/*.deb "artifacts/Speechify-Effect-$VERSION-linux-amd64.deb" ;;
+            Windows) cp target/release/bundle/nsis/*-setup.exe "artifacts/Speechify-Effect-$VERSION-windows-x64-installer.exe" ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: performance-${{ runner.os }}
-          path: .build/perf/results/
+          name: installer-${{ matrix.platform }}
+          path: artifacts/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
+
+  macos:
+    name: macOS performance, tests and installer
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the runner
+        id: prepare
+        uses: ./.github/actions/perf-setup
+      - name: Measure performance
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && needs.changes.outputs.performance != 'false' }}
+        timeout-minutes: 45
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        uses: ./.github/actions/measure-performance
+      - name: Test
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 30
+        uses: ./.github/actions/test-macos
+      - name: Build the installer
+        id: build
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && needs.changes.outputs.installer != 'false' }}
+        uses: ./.github/actions/build-installer
+        with:
+          bundles: app
+          version: ${{ inputs.version }}
+      - name: Sign and collect the installer
+        id: sign
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.signing_p12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.signing_password }}
+          REQUIRE_SIGNING: ${{ inputs.version && '1' || '' }}
+        run: |
+          bash apps/desktop/scripts/package-macos.sh target/release/bundle/macos/"Speechify Effect.app" "$VERSION" artifacts
+          COPYFILE_DISABLE=1 tar -czf "artifacts/Speechify-Effect-$VERSION-mac-arm64.app.tar.gz" -C target/release/bundle/macos "Speechify Effect.app"
+          entitlements="$(codesign -d --entitlements :- target/release/bundle/macos/"Speechify Effect.app"/Contents/MacOS/speechify-node 2>/dev/null)"
+          grep -q allow-jit <<<"$entitlements"
+          grep -q device.audio-input <<<"$entitlements"
+      - name: Load the native modules with the signed Node
+        id: load
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
+        run: |
+          cd "target/release/bundle/macos/Speechify Effect.app/Contents/Resources/sidecar"
+          ../../MacOS/speechify-node -e 'require("decibri"); require("uiohook-napi")'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.load.outcome == 'success' }}
+        with:
+          name: installer-macos
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 7
 
   performance-report:
     name: Performance report
-    needs: performance
-    if: always() && needs.performance.result != 'skipped'
+    needs: [changes, performance, macos]
+    if: always() && needs.changes.outputs.performance != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: ${{ github.event_name != 'pull_request' }}
