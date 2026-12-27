@@ -3,12 +3,11 @@ set -euo pipefail
 
 app="$(cd "$1" && pwd)"
 version="$2"
-out="$3"
+out="${3:-}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 entitlements="$here/../Entitlements.plist"
 node="$app/Contents/MacOS/speechify-node"
 name="Speechify-Effect-$version-mac-arm64"
-mkdir -p "$out"
 
 import_identity() {
   work="$(mktemp -d)"
@@ -21,7 +20,7 @@ import_identity() {
   security unlock-keychain -p "$password" "$keychain"
   security import "$work/signing.p12" -k "$keychain" -f pkcs12 -P "${MACOS_CERTIFICATE_PASSWORD:-}" -T /usr/bin/codesign >/dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
-  security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+  if [ -n "$out" ]; then security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"; fi
   identity="$(security find-identity -p codesigning "$keychain" | awk '/^ *1\)/ { print $2; exit }')"
   if [ -z "$identity" ]; then
     echo "MACOS_CERTIFICATE_P12 holds no code signing identity." >&2
@@ -50,6 +49,9 @@ sign "$node" "$node_entitlements"
 rm "$node_entitlements"
 sign "$app" "$entitlements"
 codesign --verify --deep --strict --verbose=2 "$app"
+if [ -z "$out" ]; then exit 0; fi
+
+mkdir -p "$out"
 
 stage="$(mktemp -d)"
 cp -R "$app" "$stage/"

@@ -24,6 +24,7 @@ interface WindowOptions {
   readonly holdReplay?: boolean;
   readonly unreachable?: boolean;
   readonly installed?: string;
+  readonly name?: string;
   readonly updater?: Updater["Service"];
   readonly exit?: Exit;
   readonly crashedBefore?: Exit;
@@ -79,6 +80,7 @@ const connect = async (
     holdReplay = false,
     unreachable = false,
     installed = version,
+    name = "Speechify Effect",
     updater,
     exit,
     crashedBefore,
@@ -100,6 +102,7 @@ const connect = async (
   await page.addInitScript((shell) => Object.assign(window, shell), {
     speechifyWindow: label,
     speechifyVersion: installed,
+    speechifyName: name,
   });
   await page.addInitScript({ path: shellScript });
   if (crashedBefore)

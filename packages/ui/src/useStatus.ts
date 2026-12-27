@@ -8,14 +8,20 @@ type Action = { readonly event: Event } | { readonly exited: Exit };
 const reduce = (status: Status, action: Action) =>
   "exited" in action ? stopped(status, action.exited) : next(status, action.event);
 
-export const useStatus = () => {
+const ignore = () => {};
+
+export const useStatus = (onLevel: (level: number, dictation: number) => void = ignore) => {
   const [status, dispatch] = useReducer(reduce, initial);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     let active = true;
     const disconnect = connect({
-      onEvent: (event) => active && dispatch({ event }),
+      onEvent: (event) => {
+        if (!active) return;
+        if (event._tag === "Level") onLevel(event.level, event.dictation);
+        dispatch({ event });
+      },
       onExit: (exit) => active && dispatch({ exited: exit }),
       onFailure: (message) => active && dispatch({ event: { _tag: "Failed", message } }),
     }).then((stop) => {
@@ -26,7 +32,7 @@ export const useStatus = () => {
       active = false;
       void disconnect.then((stop) => stop());
     };
-  }, []);
+  }, [onLevel]);
 
   return { status, connected };
 };

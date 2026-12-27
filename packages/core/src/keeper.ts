@@ -1,12 +1,15 @@
-import { type Cause, Deferred, Effect, Exit, Queue, Stream } from "effect";
+import { type Cause, Deferred, Effect, Exit, Fiber, Queue, Stream } from "effect";
 import type { PlatformError } from "./errors.ts";
 import type { Recording } from "./platform.ts";
+import type { showLevels } from "./meter.ts";
 import { sampleRate } from "./recognizer.ts";
 import type { Kept } from "./unfinished.ts";
 
 export const longest = 20 * 60 * sampleRate;
 
-export const keep = (recording: Recording, kept: Kept | undefined) =>
+type Meter = Effect.Success<ReturnType<typeof showLevels>>;
+
+export const keep = (recording: Recording, kept: Kept | undefined, meter: Meter) =>
   Effect.gen(function* () {
     const heard = yield* Queue.unbounded<Float32Array, PlatformError | Cause.Done>();
     const capped = yield* Deferred.make<void>();
@@ -38,6 +41,7 @@ export const keep = (recording: Recording, kept: Kept | undefined) =>
         count += audio.length;
         yield* write(audio);
         yield* Queue.offer(heard, audio);
+        yield* meter.hear(audio);
         if (count < longest) return true;
         yield* cap;
         return false;
@@ -46,9 +50,15 @@ export const keep = (recording: Recording, kept: Kept | undefined) =>
     const fiber = yield* recording.audio.pipe(
       Stream.runForEachWhile(hear),
       Effect.onExit((exit) =>
-        Exit.isSuccess(exit) ? Queue.end(heard) : Queue.failCause(heard, exit.cause),
+        Effect.andThen(
+          Exit.isSuccess(exit) ? Queue.end(heard) : Queue.failCause(heard, exit.cause),
+          meter.end,
+        ),
       ),
       Effect.forkScoped,
     );
-    return { heard, capped, fiber };
+    const failed = Effect.flatMap(Fiber.await(fiber), (exit) =>
+      Exit.isFailure(exit) ? Effect.void : Effect.never,
+    );
+    return { heard, fiber, endedItself: Effect.raceFirst(Deferred.await(capped), failed) };
   });

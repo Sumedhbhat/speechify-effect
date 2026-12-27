@@ -7,6 +7,17 @@ attempt="${3:-1}"
 dry_run="${DRY_RUN:-0}"
 upstream_steps="${UPSTREAM_CHECK_STEPS:-}"
 
+run_data="$(gh api "repos/$repo/actions/runs/$run")"
+if [ "$(jq -r .event <<<"$run_data")" = "pull_request" ]; then
+  tested="$(jq -r .head_sha <<<"$run_data")"
+  branch="$(jq -r '"repos/\(.head_repository.full_name)/git/ref/heads/\(.head_branch)"' <<<"$run_data")"
+  newest="$(gh api "$branch" --jq .object.sha 2>/dev/null)" || newest="no commit"
+  if [ "$newest" != "$tested" ]; then
+    echo "Run $run tested $tested, but its branch is now at $newest. Not retrying, because that would cancel the newer run."
+    exit 0
+  fi
+fi
+
 jobs="$(gh api --paginate "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" --jq '.jobs[]' | jq -s .)"
 bad="$(jq -c '[.[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out" or .conclusion == "startup_failure")]' <<<"$jobs")"
 

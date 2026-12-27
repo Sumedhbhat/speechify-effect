@@ -16,7 +16,7 @@ pub fn install(app: &AppHandle) -> Result<()> {
         ],
     )?;
     with_icon(app, TrayIconBuilder::new())?
-        .tooltip("Speechify Effect")
+        .tooltip(&app.package_info().name)
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW => window::show(app),

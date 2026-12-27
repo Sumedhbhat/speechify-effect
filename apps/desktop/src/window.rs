@@ -2,6 +2,16 @@ use tauri::{AppHandle, Manager, WebviewWindow, Window, WindowEvent};
 
 pub const MAIN: &str = "main";
 
+pub fn name_windows(app: &AppHandle) -> tauri::Result<()> {
+    let name = &app.package_info().name;
+    for (label, title) in [(MAIN, name.clone()), (crate::bar::BAR, format!("{name} bar"))] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.set_title(&title)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.unminimize();

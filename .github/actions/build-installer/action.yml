@@ -50,7 +50,7 @@ runs:
       run: |
         rm -rf target/release/bundle
         cd apps/desktop
-        bunx tauri build --ci --config tauri.bundle.json --config "{\"version\":\"$VERSION\"}" --bundles "$BUNDLES" -- --locked
+        bunx tauri build --ci --config tauri.bundle.json --config tauri.release.json --config "{\"version\":\"$VERSION\"}" --bundles "$BUNDLES" -- --locked
         cd ../..
         node apps/desktop/scripts/check-bundle.ts
         test "$(target/release/speechify-effect --version | tr -d '\r')" = "speechify $VERSION"

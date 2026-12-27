@@ -48,6 +48,8 @@ export const watchPermissions = Effect.gen(function* () {
       const before = yield* SubscriptionRef.get(access);
       if (before.states !== undefined && same(before.states, now)) return;
       yield* SubscriptionRef.set(access, nowKnown(before, now));
+      const answers = now.map(({ permission, allowed }) => [permission, allowed]);
+      if (now.length > 0) yield* Effect.logInfo("permissions", Object.fromEntries(answers));
       if (failed >= triesBeforeTelling) yield* feedback.report(listenerHealth(before));
       if (!same(before.states ?? [], now))
         yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });

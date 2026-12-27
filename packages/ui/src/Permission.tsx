@@ -21,7 +21,7 @@ const useAttempt = (attempt: () => Promise<void>) => {
   return { error, run };
 };
 
-const Row = ({ state }: { readonly state: PermissionState }) => {
+const Row = ({ state, app }: { readonly state: PermissionState; readonly app: string }) => {
   const { permission, allowed, asksInPlace, page } = state;
   const { error, run } = useAttempt(async () => {
     if (asksInPlace) return askPermission(permission);
@@ -36,8 +36,8 @@ const Row = ({ state }: { readonly state: PermissionState }) => {
         <p>{purposes[permission]}</p>
         {!allowed && !asksInPlace && (
           <p className="where">
-            Turn on Speechify Effect in {page.replaceAll(" > ", " → ")}. If it is already on, turn
-            it off and on again.
+            Turn on {app} in {page.replaceAll(" > ", " → ")}. If it is already on, turn it off and
+            on again.
           </p>
         )}
         {error && (
@@ -58,9 +58,11 @@ const Row = ({ state }: { readonly state: PermissionState }) => {
 };
 
 export const PermissionScreen = ({
+  app,
   permissions,
   problems,
 }: {
+  readonly app: string;
   readonly permissions: ReadonlyArray<PermissionState>;
   readonly problems: ReadonlyArray<Shown>;
 }) => {
@@ -83,7 +85,7 @@ export const PermissionScreen = ({
       <p>Dictation can’t work until macOS allows all of these.</p>
       <ul>
         {permissions.map((state) => (
-          <Row key={state.permission} state={state} />
+          <Row key={state.permission} app={app} state={state} />
         ))}
       </ul>
       {problems.map(({ message }) => (
