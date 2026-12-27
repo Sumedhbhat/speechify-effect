@@ -115,6 +115,8 @@ Run `(cd tests/ui && bunx playwright test updates.spec.ts)` to exercise channel 
 
 To publish a permanent preview, push a trusted branch and use **Actions → Release → Run workflow**. Select that branch and click **Run workflow**. [Release instructions](docs/releases.md) cover signing, choosing a release and switching channels.
 
+GitHub sometimes runs out of macOS runners, and a job then fails with "The job was not acquired by Runner of type hosted even after multiple attempts" before any step runs. `.github/workflows/retry-unstarted.yml` watches `CI` and `Release`: when a first attempt fails and every failed job never got a runner, it retries the failed jobs once. A job that ran and failed is never retried. A newer push to a pull request cancels its older CI and release runs, which frees their runners; pushes to `main` and `release/**` are never cancelled.
+
 ### Mutation testing
 
 Coverage shows which lines the tests run. Mutation testing shows whether they would notice those lines being wrong. [StrykerJS](https://stryker-mutator.io) makes hundreds of small changes to the code in `packages/*/src` and `apps/sidecar/src`, such as `>=` to `>` or `true` to `false`, and runs the tests in `tests/e2e` against each one. A change the tests fail on is **killed**. One they still pass is a **survivor**, and points at behaviour nothing checks.
