@@ -50,6 +50,46 @@ test("only a chosen preview installs, including an older one on another page", a
   expect(feed.installs).toEqual(["0.2.0-preview.9"]);
 });
 
+test("switching from an installed preview to Nightly offers the latest nightly, even an older one", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater([[current, nightly, release("0.2.0-nightly.7", 11)]]);
+  const app = await launch({ holdDownload: true });
+  await openWindow(app, { updater: feed.service, installed: "0.2.0-preview.30" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Update channel").selectOption("Nightly");
+  await expect(page.getByRole("radio")).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: /0\.2\.0-nightly\.24/ })).toBeChecked();
+  expect(feed.downloads).toEqual([]);
+  await page.getByRole("button", { name: "Download 0.2.0-nightly.24" }).click();
+  await page.getByRole("button", { name: "Install 0.2.0-nightly.24 and restart" }).click();
+  await expect(page.getByRole("status")).toHaveText("Restarting…");
+  expect(feed.pages).toEqual([1]);
+  expect(feed.downloads).toEqual(["0.2.0-nightly.24"]);
+  expect(feed.installs).toEqual(["0.2.0-nightly.24"]);
+});
+
+test("switching to a channel without signed releases says so and names what is installed", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater([[current, { ...nightly, assets: [] }]]);
+  const app = await launch({ holdDownload: true });
+  await openWindow(app, { updater: feed.service, installed: "0.2.0-preview.30" });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Update channel").selectOption("Nightly");
+  await expect(
+    page.getByText(
+      "No signed nightly releases are available yet. You still have 0.2.0-preview.30 (Preview).",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Download|Install/ })).toHaveCount(0);
+});
+
 test("Stable uses latest and switching to Nightly survives a restart without installing", async ({
   launch,
   openWindow,
@@ -67,7 +107,9 @@ test("Stable uses latest and switching to Nightly survives a restart without ins
   await page.getByRole("radio", { name: /0\.1\.1/ }).check();
   await page.getByLabel("Update channel").selectOption("Nightly");
   await expect(page.getByLabel("Update channel")).toHaveValue("Nightly");
+  await expect(page.getByRole("radio", { name: /nightly\.24/ })).toBeChecked();
   await expect(page.getByRole("button", { name: /Install/ })).toHaveCount(0);
+  expect(feed.pages).toEqual([null, 1, 2]);
   await app.close();
   const later = await page.context().newPage();
   await openWindow(await launch({ data: app.data, holdDownload: true }), {
@@ -76,11 +118,11 @@ test("Stable uses latest and switching to Nightly survives a restart without ins
   });
   await later.getByRole("button", { name: "Settings" }).click();
   await expect(later.getByLabel("Update channel")).toHaveValue("Nightly");
-  expect(feed.pages).toEqual([null]);
+  expect(feed.pages).toEqual([null, 1, 2]);
   await later.getByRole("button", { name: "Check for updates" }).click();
   await expect(later.getByRole("radio")).toHaveCount(1);
   await expect(later.getByRole("radio", { name: /nightly\.24/ })).toBeVisible();
-  expect(feed.pages).toEqual([null, 1, 2]);
+  expect(feed.pages).toEqual([null, 1, 2, 1, 2]);
   expect(feed.installs).toEqual([]);
 });
 
@@ -107,4 +149,22 @@ test("a failed check and a failed install keep the reason and allow a retry", as
   await expect(page.getByRole("alert")).toContainText("Administrator access denied");
   await expect(download).toBeEnabled();
   expect(feed.installs).toEqual([]);
+  await page.getByLabel("Update channel").selectOption("Stable");
+  await expect(page.getByRole("alert")).toContainText("GitHub rate limit");
+  await expect(page.getByLabel("Update channel")).toHaveValue("Stable");
+  await expect(download).toHaveCount(0);
+});
+
+test("an unreadable answer from GitHub is reported after switching channel", async ({
+  launch,
+  openWindow,
+  page,
+}) => {
+  const feed = fakeUpdater([[{ tag_name: "v0.2.0-nightly.24" }]]);
+  await openWindow(await launch({ holdDownload: true }), { updater: feed.service });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Update channel").selectOption("Nightly");
+  await expect(page.getByRole("alert")).toContainText("Could not check for updates.");
+  await expect(page.getByLabel("Update channel")).toBeEnabled();
+  await expect(page.getByLabel("Update channel")).toHaveValue("Nightly");
 });

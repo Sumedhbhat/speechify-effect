@@ -22,12 +22,12 @@ Pull requests build the installers and keep them as workflow artifacts for a wee
 
 For a first install, download the Linux x64 `.deb`, Apple silicon `.dmg` or Windows x64 `-installer.exe` from the release. The `.app.tar.gz` is for the updater.
 
-Open **Settings → Updates**. The installed version and its channel appear above **Update channel**. It defaults to the installed channel until you choose another. Choosing a channel saves it and does not contact GitHub.
+Open **Settings → Updates**. The installed version and its channel appear above **Update channel**. It defaults to the installed channel until you choose another. Choosing a channel saves it and looks up its releases on GitHub.
 
-- **Stable** uses GitHub's latest stable release. **Nightly** finds the newest signed nightly and skips previews. Click **Check for updates**.
-- **Preview** lists signed previews by branch, version and publication date. Click **Browse previews**, then **Load older previews** if needed.
+- **Stable** uses GitHub's latest stable release. **Nightly** finds the newest signed nightly and skips previews. The latest release is selected for you, even if it is older than the installed version. If the channel has no signed release yet, Settings says so. Click **Check for updates** to look again.
+- **Preview** lists signed previews by branch, version and publication date. Click **Browse previews** to refresh the list, and **Load older previews** if needed.
 
-Choose a release, click **Download <version>**, then click **Install <version> and restart** after verification. This also works for an older version. Finish dictating first. Linux may prompt for administrator access to run `dpkg`. The app never checks or installs in the background. Releases from before signed updates were added require a manual install.
+Choose a release, click **Download <version>**, then click **Install <version> and restart** after verification. This also works for an older version. Finish dictating first. Linux may prompt for administrator access to run `dpkg`. The app never checks or installs in the background: it contacts GitHub only when you choose a channel, look for releases or download one. Releases from before signed updates were added require a manual install.
 
 ## Updater signatures
 

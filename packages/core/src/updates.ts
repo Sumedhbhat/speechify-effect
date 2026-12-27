@@ -58,7 +58,10 @@ export const releases = (channel: Channel, start = 1) =>
     let page = start;
     while (true) {
       const data = yield* request(() => updater.page(channel === "Stable" ? null : page));
-      const items = decode(data);
+      const items = yield* Effect.try({
+        try: () => decode(data),
+        catch: (cause) => new PlatformError({ message: describe(cause) }),
+      });
       const matches = items
         .flatMap((item) => releaseOn(channel, item))
         .toSorted((a, b) => b.date.localeCompare(a.date));
