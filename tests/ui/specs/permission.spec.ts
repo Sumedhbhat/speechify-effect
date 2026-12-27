@@ -1,4 +1,7 @@
 import { clips } from "@speechify/harness";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "./fixtures.ts";
 
 test("a missing permission covers the whole window, comes forward and goes away once allowed", async ({
@@ -156,9 +159,70 @@ test("permissions that can't be checked are an error, not a yes", async ({
   expect(app.messages.some((sent) => JSON.stringify(sent).includes('"Ready"'))).toBe(false);
   await app.repairChecks();
   await expect(page.getByRole("dialog")).toContainText("Still waiting for Microphone.");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await app.allow("Microphone");
   await app.waitFor("Ready");
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("permissions that can no longer be checked stop dictation with an error until they can", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await app.waitFor("Ready");
+  const release = await app.pressAndHold(clips[0]!);
+  await app.breakChecks("No answer.");
+  await expect(page.getByRole("alert")).toContainText("No answer.");
+  await release();
+  await app.waitFor("HistorySaved");
+  expect(await app.pastesSoFar()).toEqual([]);
+  await app.repairChecks();
+  await app.waitFor("Ready");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await app.hold(clips[1]!);
+  expect(await app.nextPaste()).not.toBe("");
+});
+
+test("a microphone that fails just after the key listener comes back stays an error", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app);
+  await app.waitFor("Ready");
+  await app.breakKeys({ message: "The listener is off." });
+  await app.waitFor("KeysLost");
+  await app.breakKeys(undefined);
+  await app.waitFor("Ready");
+  await app.failMicrophone("The microphone is unplugged.");
+  await app.tapKey();
+  expect(await app.failure()).toBe("The microphone is unplugged.");
+  await app.waitFor("KeysHeard");
+  await expect(page.getByRole("alert")).toHaveText("The microphone is unplugged.");
+  const later = await page.context().newPage();
+  await openWindow(app, { page: later });
+  await expect(later.getByRole("alert")).toHaveText("The microphone is unplugged.");
+});
+
+test("a recording that can't be written down is still an error once a missing permission is allowed", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const data = mkdtempSync(join(tmpdir(), "speechify-unreadable-"));
+  mkdirSync(join(data, "unfinished", "1-0.wav"), { recursive: true });
+  const app = await launch({ data, without: ["Microphone"] });
+  await openWindow(app);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await app.allow("Microphone");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("could not write down");
+  await page.getByRole("button", { name: "Status" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
 });
 
 test("a failed paste stays an error after the key listener comes back", async ({

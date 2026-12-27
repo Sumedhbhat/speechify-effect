@@ -286,6 +286,7 @@ export const makeMachine = (options: MachineOptions) =>
       permissions: permissionsFrom(allowed, asked, uncheckable),
       setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
       asked: Ref.get(asked),
+      breakChecks: (message: string) => Ref.set(uncheckable, Option.some(message)),
       repairChecks: Ref.set(uncheckable, Option.none()),
       breakKeys: (how: Break | undefined) => Ref.set(keysBroken, Option.fromNullishOr(how)),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),

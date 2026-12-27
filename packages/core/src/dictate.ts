@@ -1,5 +1,5 @@
-import { Deferred, Effect, Fiber, SubscriptionRef } from "effect";
-import { Access, missing } from "./access.ts";
+import { Deferred, Effect, Fiber } from "effect";
+import { allowedSince } from "./access.ts";
 import { keep } from "./keeper.ts";
 import { Feedback, Microphone, Paste } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
@@ -13,6 +13,7 @@ export type Ending = "finish" | "cancel" | "keep";
 
 export interface Press {
   readonly dictation: number;
+  readonly losses: number;
   readonly released: Deferred.Deferred<Ending>;
   readonly before: Deferred.Deferred<void>;
   readonly turn: Deferred.Deferred<void>;
@@ -35,7 +36,6 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
     const feedback = yield* Feedback;
     const paste = yield* Paste;
     const pipeline = yield* TextPipeline;
-    const access = yield* Access;
     const { dictation } = press;
     if (press.choices.polish && heard.trim() !== "")
       yield* feedback.report({ _tag: "Polishing", dictation });
@@ -43,7 +43,7 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
     yield* Deferred.await(press.before);
     yield* feedback.report({ _tag: "Finished", text, dictation });
     yield* Deferred.succeed(written, text);
-    if (ending === "keep" || missing(yield* SubscriptionRef.get(access))) return;
+    if (ending === "keep" || !(yield* allowedSince(press.losses))) return;
     yield* Effect.forEach(problems, (reason) =>
       Effect.andThen(
         Effect.logWarning("pasted without polishing", reason),

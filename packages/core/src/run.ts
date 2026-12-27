@@ -1,5 +1,5 @@
-import { Deferred, Effect, Option, Ref } from "effect";
-import { keepListening } from "./access.ts";
+import { Deferred, Effect, Option, Ref, SubscriptionRef } from "effect";
+import { keepListening, lossesSoFar } from "./access.ts";
 import { Chat, type ModelServer } from "./chat.ts";
 import { failure } from "./errors.ts";
 import { dictate, type Ending } from "./dictate.ts";
@@ -18,11 +18,14 @@ export const run = Effect.gen(function* () {
   const chat = yield* Chat;
   const unfinished = yield* Unfinished;
   const outlivesListener = yield* Effect.scope;
-  yield* Effect.forkScoped(recover(yield* unfinished.leftOver));
+  const leftOver = yield* unfinished.leftOver;
+  const ready = yield* Deferred.make<void>();
+  yield* Effect.forkScoped(Effect.andThen(Deferred.await(ready), recover(leftOver)));
   const done = yield* Deferred.make<void>();
   yield* Deferred.succeed(done, undefined);
   const lastTurn = yield* Ref.make(done);
   const pressed = yield* Ref.make(0);
+  const pending = yield* SubscriptionRef.make(0);
   const trigger = yield* Ref.make(idle);
   const active = yield* Ref.make(Option.none<Deferred.Deferred<Ending>>());
 
@@ -33,7 +36,13 @@ export const run = Effect.gen(function* () {
         : [false, current],
     ).pipe(Effect.flatMap((wasActive) => (wasActive ? Ref.set(trigger, idle) : Effect.void)));
 
+  const nowPending = (change: number) =>
+    SubscriptionRef.updateEffect(pending, (count) =>
+      Effect.as(feedback.report({ _tag: "Pending", dictations: count + change }), count + change),
+    );
+
   const start = Effect.gen(function* () {
+    const losses = yield* lossesSoFar;
     const settings = yield* library.settings;
     const terms = yield* library.vocabulary;
     const polish = serverFor(settings);
@@ -45,8 +54,10 @@ export const run = Effect.gen(function* () {
     yield* Ref.set(active, Option.some(released));
     const choices = { cleanup: settings.cleanup, terms, ...(polish ? { polish } : {}) };
     const endedEarly = forget(released);
-    yield* dictate({ dictation, released, before, turn, choices, endedEarly }).pipe(
+    yield* nowPending(1);
+    yield* dictate({ dictation, losses, released, before, turn, choices, endedEarly }).pipe(
       Effect.catch((error) => Effect.andThen(forget(released), feedback.report(failure(error)))),
+      Effect.ensuring(nowPending(-1)),
       Effect.forkIn(outlivesListener),
     );
   });
@@ -66,7 +77,9 @@ export const run = Effect.gen(function* () {
       if (action._tag === "Cancel") yield* end("cancel");
     });
 
-  yield* keepListening(handle, ({ permission }) =>
-    Effect.andThen(end(permission === undefined ? "finish" : "keep"), Ref.set(trigger, idle)),
-  );
+  yield* keepListening(handle, {
+    onReady: Effect.asVoid(Deferred.succeed(ready, undefined)),
+    onLost: (lost) =>
+      Effect.andThen(end(lost === "keys" ? "finish" : "keep"), Ref.set(trigger, idle)),
+  });
 }).pipe(Effect.scoped);

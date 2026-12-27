@@ -102,7 +102,7 @@ export const App = () => {
             visible={page === "Settings"}
             preference={status.settings.channel}
             version={version}
-            dictating={status.phase === "listening" || status.phase === "polishing"}
+            dictating={dictating(status)}
           />
         )}
         {version && <footer className="version">Speechify {version}</footer>}

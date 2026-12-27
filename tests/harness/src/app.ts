@@ -262,6 +262,7 @@ export const startApp = async (options: AppOptions = {}) => {
     allow: (permission: Permission) => perform(machine.setAllowed(permission, true)),
     revoke: (permission: Permission) => perform(machine.setAllowed(permission, false)),
     breakKeys: (how: Break | undefined) => perform(machine.breakKeys(how)),
+    breakChecks: (message: string) => perform(machine.breakChecks(message)),
     repairChecks: () => perform(machine.repairChecks),
     asked: () => perform(machine.asked),
     close,

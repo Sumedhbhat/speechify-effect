@@ -128,7 +128,7 @@ test("polishing shows while the model works, and a refused polish is a notice", 
     await app.breakKeys({ message: "The listener is off." });
     await app.waitFor("KeysLost");
     await app.breakKeys(undefined);
-    await app.waitFor("Ready");
+    await app.waitFor("KeysHeard");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("heading")).toHaveText("Polishing");
     const later = await page.context().newPage();
@@ -148,7 +148,7 @@ test("polishing shows while the model works, and a refused polish is a notice", 
   }
 });
 
-test("a permission lost while the model polishes keeps the words in History and pastes nothing", async ({
+test("a permission lost and given back while the model polishes keeps the words in History and pastes nothing", async ({
   page,
   launch,
   openWindow,
@@ -171,12 +171,46 @@ test("a permission lost while the model polishes keeps the words in History and 
     await expect(page.getByRole("heading")).toHaveText("Polishing");
     await app.revoke("Microphone");
     await expect(page.getByRole("dialog")).toBeVisible();
+    await app.allow("Microphone");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     answered.resolve();
     await app.waitFor("HistorySaved");
     expect(await app.pastesSoFar()).toEqual([]);
-    await app.allow("Microphone");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("Pasted without polishing")).toHaveCount(0);
+  } finally {
+    answered.resolve();
+    await model.close();
+  }
+});
+
+test("a lost listener stays behind while an earlier dictation still waits to be pasted", async ({
+  launch,
+  openWindow,
+}) => {
+  const answered = Promise.withResolvers<void>();
+  const model = await fakeChat(async (said) => {
+    await answered.promise;
+    return said;
+  });
+  try {
+    const app = await launch();
+    await app.ask({
+      _tag: "ChangeSettings",
+      id: "polish",
+      changes: { polish: true, polishUrl: model.url },
+    });
+    const window = await openWindow(app);
+    await app.hold(clip!);
+    await app.waitFor("Polishing");
+    await app.tap();
+    await app.waitFor("Cancelled");
+    await app.breakKeys({ message: "The listener is off." });
+    await app.waitFor("KeysLost");
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(await window.timesShown()).toBe(0);
+    answered.resolve();
+    await app.nextPaste();
+    await expect.poll(() => window.timesShown()).toBe(1);
   } finally {
     answered.resolve();
     await model.close();
