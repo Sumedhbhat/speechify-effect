@@ -1,5 +1,5 @@
 import { describe, type Key, type KeyEvent, PlatformError } from "@speechify/core";
-import { Cause, Duration, Effect, Queue, Schedule, Stream } from "effect";
+import { Cause, Effect, Queue, Schedule, Stream } from "effect";
 import koffi from "koffi";
 import { frameworks } from "./mac.ts";
 
@@ -33,7 +33,6 @@ const bind = () => {
     createTap: services.func(
       "void *CGEventTapCreate(uint32 tap, uint32 place, uint32 options, uint64 events, SpeechifyKeyTap *callback, void *info)",
     ),
-    enable: services.func("void CGEventTapEnable(void *port, bool enable)"),
     isEnabled: services.func("bool CGEventTapIsEnabled(void *port)"),
     integerField: services.func("int64 CGEventGetIntegerValueField(void *event, uint32 field)"),
     timestamp: services.func("uint64 CGEventGetTimestamp(void *event)"),
@@ -97,12 +96,7 @@ const openTap = (queue: KeyQueue) => {
   };
   const timer = setInterval(drain, drainEveryMillis);
   return {
-    revive: () => {
-      if (mac.isEnabled(port)) return true;
-      [...held].forEach((key) => change(key, false, Date.now()));
-      mac.enable(port, true);
-      return mac.isEnabled(port) as boolean;
-    },
+    working: () => mac.isEnabled(port) as boolean,
     close: () => {
       clearInterval(timer);
       mac.invalidatePort(port);
@@ -115,24 +109,18 @@ const openTap = (queue: KeyQueue) => {
 const unreadable = (cause: unknown) =>
   new PlatformError({ message: `The dictation key could not be read: ${describe(cause)}` });
 
-const refused = new PlatformError({
-  message: "macOS turned off Speechify's key listener and won't turn it back on.",
-});
-
-const stayAlive = (revive: () => boolean) =>
-  Effect.gen(function* () {
-    if (!(yield* Effect.try({ try: revive, catch: unreadable }))) return yield* refused;
-  });
+const turnedOff = new PlatformError({ message: "macOS turned off Speechify's key listener." });
 
 export const listenOnMac = Effect.gen(function* () {
   const queue = yield* Queue.unbounded<KeyEvent, PlatformError>();
-  const { revive } = yield* Effect.acquireRelease(
+  const { working } = yield* Effect.acquireRelease(
     Effect.try({ try: () => openTap(queue), catch: unreadable }),
     ({ close }) => Effect.sync(close),
   );
-  yield* stayAlive(revive);
-  const watching = stayAlive(revive).pipe(
-    Effect.repeat({ schedule: Schedule.spaced(Duration.seconds(1)) }),
-  );
+  const requireWorking = Effect.gen(function* () {
+    if (!(yield* Effect.try({ try: working, catch: unreadable }))) return yield* turnedOff;
+  });
+  yield* requireWorking;
+  const watching = Effect.repeat(requireWorking, { schedule: Schedule.spaced("1 second") });
   return Stream.merge(Stream.fromQueue(queue), Stream.drain(Stream.fromEffect(watching)));
 });

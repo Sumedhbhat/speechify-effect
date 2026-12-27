@@ -91,6 +91,18 @@ test("a failure while starting stops the app, and the program exiting shows its 
   await expect(opened.getByRole("region", { name: "Log" })).toContainText(crashed.lines[0]!);
 });
 
+test("a program that stops before the window reaches it still shows its log", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const window = await openWindow(await launch(), { unreachable: true });
+  await showStatus(page);
+  await expect(page.getByRole("alert")).toContainText("could not reach Speechify");
+  await window.exit(crashed);
+  await expect(page.getByRole("region", { name: "Log" })).toContainText(crashed.lines[0]!);
+});
+
 test("polishing shows while the model works, and a refused polish is a notice", async ({
   page,
   launch,
@@ -112,6 +124,18 @@ test("polishing shows while the model works, and a refused polish is a notice", 
     await showStatus(page);
     await app.hold(clip!);
     await expect(page.getByRole("heading")).toHaveText("Polishing");
+    await app.eventsSoFar();
+    await app.breakKeys({ message: "The listener is off." });
+    await app.waitFor("KeysLost");
+    await app.breakKeys(undefined);
+    await app.waitFor("Ready");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByRole("heading")).toHaveText("Polishing");
+    const later = await page.context().newPage();
+    await openWindow(app, { page: later });
+    await showStatus(later);
+    await expect(later.getByRole("heading")).toHaveText("Polishing");
+    await later.close();
     answered.resolve();
     await expect(page.getByRole("status")).toContainText("Pasted without polishing: ");
     await expect(page.getByRole("alert")).toHaveCount(0);

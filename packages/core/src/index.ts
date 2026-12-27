@@ -31,7 +31,7 @@ export {
   SettingsChanges,
 } from "./library.ts";
 export { type ModelFile, Models, type Progress, referenceModel } from "./models.ts";
-export { watchPermissions } from "./access.ts";
+export { Access, watchPermissions } from "./access.ts";
 export {
   Feedback,
   type KeyEvent,

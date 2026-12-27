@@ -8,7 +8,7 @@ import { dictationAttribute, spans } from "./timing.ts";
 import { type Heard, transcribe } from "./transcription.ts";
 import { type Kept, Unfinished } from "./unfinished.ts";
 
-export type Ending = "finish" | "cancel";
+export type Ending = "finish" | "cancel" | "keep";
 
 export interface Press {
   readonly dictation: number;
@@ -29,7 +29,7 @@ const listen = (heard: Heard, dictation: number) =>
     );
   }).pipe(Effect.scoped);
 
-const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>) =>
+const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>, ending: Ending) =>
   Effect.gen(function* () {
     const feedback = yield* Feedback;
     const paste = yield* Paste;
@@ -47,7 +47,8 @@ const deliver = (heard: string, press: Press, written: Deferred.Deferred<string>
       ),
     );
     yield* Deferred.succeed(written, text);
-    if (text !== "") yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
+    if (text !== "" && ending !== "keep")
+      yield* paste.paste(text).pipe(Effect.withSpan(spans.paste));
   });
 
 const rememberOnceWritten = (written: Deferred.Deferred<string>, kept: Kept | undefined) =>
@@ -91,7 +92,7 @@ export const dictate = (press: Press) =>
       }
       yield* recording.stop;
       const heard = yield* Fiber.join(listening).pipe(Effect.withSpan(spans.finish));
-      yield* deliver(heard, press, written);
+      yield* deliver(heard, press, written, ending);
     }).pipe(Effect.withSpan(spans.released), Effect.ensuring(rememberOnceWritten(written, kept)));
   }).pipe(
     Effect.scoped,

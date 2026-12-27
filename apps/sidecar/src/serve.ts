@@ -1,4 +1,5 @@
 import {
+  Access,
   type Chat,
   failure,
   Feedback,
@@ -40,8 +41,10 @@ export const serve = <E1, E2>(
     const bridge = yield* makeBridge;
     yield* bridge.announceLibrary;
     const feedback = Layer.succeed(Feedback, { report: bridge.report });
-    yield* watchPermissions.pipe(Effect.provide(feedback));
-    const platform = Layer.mergeAll(TextPipeline.layer, feedback).pipe(Layer.provideMerge(machine));
+    const access = Layer.succeed(Access, yield* watchPermissions.pipe(Effect.provide(feedback)));
+    const platform = Layer.mergeAll(TextPipeline.layer, feedback, access).pipe(
+      Layer.provideMerge(machine),
+    );
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(
         Effect.logInfo("dictation timed", timing),

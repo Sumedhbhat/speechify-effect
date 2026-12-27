@@ -72,7 +72,7 @@ test("a permission taken away while Speechify runs covers the window until it is
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
 });
 
-test("losing a permission mid-dictation stops it and pastes nothing", async ({
+test("losing a permission mid-dictation keeps the words in History and pastes nothing", async ({
   page,
   launch,
   openWindow,
@@ -83,16 +83,17 @@ test("losing a permission mid-dictation stops it and pastes nothing", async ({
   for (const permission of ["Microphone", "Accessibility"] as const) {
     const release = await app.pressAndHold(clips[0]!);
     await app.revoke(permission);
-    await app.waitFor("Cancelled");
     await expect(page.getByRole("dialog")).toBeVisible();
     await release();
+    await app.waitFor("HistorySaved");
     await app.allow(permission);
     await app.waitFor("Ready");
   }
   expect(await app.pastesSoFar()).toEqual([]);
+  await expect(page.getByRole("list", { name: "Dictations" }).getByRole("listitem")).toHaveCount(2);
 });
 
-test("a key listener that dies is an error in front of you until it works again", async ({
+test("a key listener that dies pastes what you said, then is an error in front of you until it works", async ({
   page,
   launch,
   openWindow,
@@ -100,9 +101,17 @@ test("a key listener that dies is an error in front of you until it works again"
   const app = await launch();
   const window = await openWindow(app);
   await app.waitFor("Ready");
-  await app.breakKeys("The listener is off.");
+  await page.setViewportSize({ width: 440, height: 240 });
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.mouse.wheel(0, 5_000);
+  await expect(page.getByRole("navigation")).not.toBeInViewport();
+  const release = await app.pressAndHold(clips[0]!);
+  await app.breakKeys({ message: "The listener is off." });
+  expect(await app.nextPaste()).not.toBe("");
   const alert = page.getByRole("alert");
   await expect(alert).toHaveText(/^Speechify can’t hear the dictation key. The listener is off./);
+  await expect(alert).toBeInViewport();
+  await release();
   await expect.poll(() => window.timesShown()).toBe(1);
   const later = await page.context().newPage();
   await openWindow(app, { page: later });
@@ -116,6 +125,25 @@ test("a key listener that dies is an error in front of you until it works again"
   expect(await window.timesShown()).toBe(1);
   await app.hold(clips[1]!);
   await expect(page.getByLabel("Last dictation")).toHaveText(await app.nextPaste());
+});
+
+test("a key listener that opens and dies each time is an error, also from the start", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch({ holdDownload: true });
+  await openWindow(app);
+  await page.getByRole("button", { name: "Status" }).click();
+  await app.breakKeys({ message: "It never opens." });
+  await app.finishDownload();
+  await expect(page.getByRole("alert")).toContainText("It never opens.");
+  await expect(page.getByRole("heading")).toHaveText("Can’t hear the dictation key");
+  await app.breakKeys(undefined);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("heading")).toHaveText("Hold Right Shift and speak");
+  await app.breakKeys({ message: "It dies at once.", opens: true });
+  await expect(page.getByRole("alert")).toContainText("It dies at once.");
 });
 
 test("a microphone the system refuses is an error on History with a way to fix it", async ({

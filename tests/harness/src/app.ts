@@ -26,7 +26,13 @@ import {
 } from "effect";
 import { type Clip, samples } from "./clips.ts";
 import { seededData } from "./data.ts";
-import { makeMachine, type MachineOptions, type Sound, sharedRecognizer } from "./machine.ts";
+import {
+  type Break,
+  makeMachine,
+  type MachineOptions,
+  type Sound,
+  sharedRecognizer,
+} from "./machine.ts";
 
 const decodeLine = Schema.decodeUnknownSync(MessageLine);
 const encodeLine = Schema.encodeSync(CommandLine);
@@ -255,7 +261,7 @@ export const startApp = async (options: AppOptions = {}) => {
     finishDownload: () => perform(machine.finishDownload),
     allow: (permission: Permission) => perform(machine.setAllowed(permission, true)),
     revoke: (permission: Permission) => perform(machine.setAllowed(permission, false)),
-    breakKeys: (message: string | undefined) => perform(machine.breakKeys(message)),
+    breakKeys: (how: Break | undefined) => perform(machine.breakKeys(how)),
     asked: () => perform(machine.asked),
     close,
   };

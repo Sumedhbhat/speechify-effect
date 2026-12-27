@@ -74,6 +74,12 @@ const heard = (status: Status, event: Extract<Event, { _tag: "Heard" }>): Status
   return { ...fresh, phase: "listening", live: event.text, dictation: event.dictation };
 };
 
+const ready = (status: Status): Status => {
+  const { keysLost: _keysLost, error: _error, notice: _notice, ...rest } = status;
+  const dictating = status.phase === "listening" || status.phase === "polishing";
+  return dictating ? rest : { ...rest, phase: "ready" };
+};
+
 const permissionsChanged = (
   { error, ...status }: Status,
   permissions: ReadonlyArray<PermissionState>,
@@ -109,10 +115,8 @@ export const next = (status: Status, event: Event): Status => {
     }
     case "Loading":
       return { ...rest, phase: "loading" };
-    case "Ready": {
-      const { keysLost: _keysLost, ...hearing } = rest;
-      return { ...hearing, phase: "ready" };
-    }
+    case "Ready":
+      return ready(status);
     case "Heard":
       return heard(status, event);
     case "Finished": {
@@ -153,3 +157,6 @@ export const problems = ({ keysLost, error }: Status): ReadonlyArray<Problem> =>
   ...(keysLost === undefined ? [] : [{ message: `${cannotHear} ${keysLost} ${keepsTrying}` }]),
   ...(error ? [error] : []),
 ];
+
+export const unheard = ({ keysLost, phase }: Status) =>
+  keysLost !== undefined && (phase === "ready" || phase === "loading");

@@ -63,22 +63,17 @@ export const remember = (previous: Remembered, event: Event): Remembered => {
       return { ...rest, ...(failure && !fixed ? { failure } : {}), permissions: event };
     }
     case "Ready": {
-      const {
-        live: _live,
-        polishing: _polishing,
-        notice: _notice,
-        failure: _failure,
-        keysLost: _keysLost,
-        ...rest
-      } = remembered;
+      const { notice: _notice, failure: _failure, keysLost: _keysLost, ...rest } = remembered;
       return { ...rest, status: event };
     }
     case "KeysLost":
       return { ...remembered, keysLost: event };
-    case "Failed":
-      return remembered.status?._tag === "Ready"
-        ? { ...remembered, failure: event }
-        : { ...remembered, status: event };
+    case "Failed": {
+      const { live: _live, polishing: _polishing, ...rest } = remembered;
+      return rest.status?._tag === "Ready"
+        ? { ...rest, failure: event }
+        : { ...rest, status: event };
+    }
     default:
       return { ...remembered, status: event };
   }

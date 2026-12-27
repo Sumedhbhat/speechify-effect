@@ -1,10 +1,17 @@
-import { Duration, Effect, Ref, Schedule, Stream } from "effect";
+import { Context, Duration, Effect, Ref, Schedule, Stream, SubscriptionRef } from "effect";
 import { type PermissionState, PlatformError } from "./errors.ts";
 import { Feedback, type KeyEvent, Keys, Permissions } from "./platform.ts";
 
+type States = ReadonlyArray<PermissionState>;
+
+export class Access extends Context.Service<
+  Access,
+  SubscriptionRef.SubscriptionRef<States | undefined>
+>()("@speechify/core/Access") {}
+
 const recheckAccess = Schedule.spaced(Duration.seconds(1));
 
-const same = (a: ReadonlyArray<PermissionState>, b: ReadonlyArray<PermissionState>) =>
+const same = (a: States, b: States) =>
   a.length === b.length &&
   a.every(
     (state, at) => state.allowed === b[at]?.allowed && state.asksInPlace === b[at]?.asksInPlace,
@@ -13,64 +20,89 @@ const same = (a: ReadonlyArray<PermissionState>, b: ReadonlyArray<PermissionStat
 export const watchPermissions = Effect.gen(function* () {
   const permissions = yield* Permissions;
   const feedback = yield* Feedback;
-  const reported = yield* Ref.make<ReadonlyArray<PermissionState>>([]);
-  const reportChange = Effect.gen(function* () {
-    const now = yield* permissions.check;
-    if (same(yield* Ref.getAndSet(reported, now), now)) return;
-    yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });
+  const access = yield* SubscriptionRef.make<States | undefined>(undefined);
+  const look = Effect.gen(function* () {
+    const before = yield* SubscriptionRef.get(access);
+    const now = yield* permissions.check.pipe(
+      Effect.catch((error) =>
+        Effect.as(Effect.logWarning("could not check the permissions", error), before ?? []),
+      ),
+    );
+    if (before !== undefined && same(before, now)) return;
+    yield* SubscriptionRef.set(access, now);
+    if (!same(before ?? [], now))
+      yield* feedback.report({ _tag: "PermissionsChanged", permissions: now });
   });
-  const keepReporting = reportChange.pipe(
-    Effect.catch((error) => Effect.logWarning("could not check the permissions", error)),
-    Effect.repeat({ schedule: recheckAccess }),
-  );
-  yield* Effect.forkScoped(keepReporting);
+  yield* Effect.forkScoped(Effect.repeat(look, { schedule: recheckAccess }));
+  return access;
 });
 
-const allAllowed = (states: ReadonlyArray<PermissionState>) =>
-  states.every(({ allowed }) => allowed);
+const missing = (states: States | undefined) => states?.find(({ allowed }) => !allowed);
+
+const untilAllowed = Effect.gen(function* () {
+  const access = yield* Access;
+  yield* SubscriptionRef.changes(access).pipe(
+    Stream.filter((states) => states !== undefined && !missing(states)),
+    Stream.runHead,
+  );
+});
 
 const untilRevoked = Effect.gen(function* () {
-  const permissions = yield* Permissions;
-  const states = yield* permissions.check.pipe(
-    Effect.repeat({ schedule: recheckAccess, until: (now) => !allAllowed(now) }),
+  const access = yield* Access;
+  yield* SubscriptionRef.changes(access).pipe(
+    Stream.runForEach((states) => {
+      const revoked = missing(states);
+      if (!revoked) return Effect.void;
+      const { permission } = revoked;
+      const message = `${permission} permission was taken away.`;
+      return Effect.fail(new PlatformError({ message, permission }));
+    }),
   );
-  const revoked = states.find(({ allowed }) => !allowed);
-  if (revoked)
-    return yield* new PlatformError({
-      message: `${revoked.permission} permission was taken away.`,
-      permission: revoked.permission,
-    });
-});
-
-const listenWhenAllowed = Effect.gen(function* () {
-  const permissions = yield* Permissions;
-  const keys = yield* Keys;
-  yield* permissions.check.pipe(Effect.repeat({ schedule: recheckAccess, until: allAllowed }));
-  const events = yield* keys.listen;
-  return Stream.merge(events, Stream.drain(Stream.fromEffect(untilRevoked)));
 });
 
 const triesBeforeTelling = 3;
+const steadyAfter = Duration.seconds(3);
+
+const alongside = <R>(work: Effect.Effect<void, PlatformError, R>) =>
+  Stream.drain(Stream.fromEffect(work));
 
 export const keepListening = <R>(
   handle: (event: KeyEvent) => Effect.Effect<void, never, R>,
-  onLost: Effect.Effect<void>,
+  onLost: (error: PlatformError) => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
+    const access = yield* Access;
+    const keys = yield* Keys;
     const feedback = yield* Feedback;
     const failures = yield* Ref.make(0);
+    const ready = feedback.report({ _tag: "Ready" });
     const noteLoss = (error: PlatformError) =>
       Effect.gen(function* () {
-        yield* onLost;
+        yield* onLost(error);
         if (error.permission !== undefined) return;
         yield* Effect.logWarning("the dictation key could not be heard", error);
         if ((yield* Ref.updateAndGet(failures, (count) => count + 1)) === triesBeforeTelling)
           yield* feedback.report({ _tag: "KeysLost", message: error.message });
       });
-    yield* Effect.gen(function* () {
-      const events = yield* listenWhenAllowed;
-      yield* Ref.set(failures, 0);
-      yield* feedback.report({ _tag: "Ready" });
-      yield* Stream.runForEach(events, handle);
-    }).pipe(Effect.scoped, Effect.tapError(noteLoss), Effect.retry({ schedule: recheckAccess }));
+    const handleWhileAllowed = (event: KeyEvent) =>
+      Effect.flatMap(SubscriptionRef.get(access), (states) =>
+        missing(states) ? Effect.void : handle(event),
+      );
+    const steady = Effect.gen(function* () {
+      yield* Effect.sleep(steadyAfter);
+      if ((yield* Ref.getAndSet(failures, 0)) >= triesBeforeTelling) yield* ready;
+    });
+    const listenOnce = Effect.gen(function* () {
+      yield* untilAllowed;
+      const events = yield* keys.listen;
+      if ((yield* Ref.get(failures)) < triesBeforeTelling) yield* ready;
+      yield* Stream.mergeAll([events, alongside(untilRevoked), alongside(steady)], {
+        concurrency: "unbounded",
+      }).pipe(Stream.runForEach(handleWhileAllowed));
+    });
+    yield* listenOnce.pipe(
+      Effect.scoped,
+      Effect.tapError(noteLoss),
+      Effect.retry({ schedule: recheckAccess }),
+    );
   });

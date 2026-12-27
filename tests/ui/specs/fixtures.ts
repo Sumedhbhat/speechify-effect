@@ -22,6 +22,7 @@ interface WindowOptions {
   readonly path?: string;
   readonly label?: string;
   readonly holdReplay?: boolean;
+  readonly unreachable?: boolean;
   readonly installed?: string;
   readonly updater?: Updater["Service"];
   readonly exit?: Exit;
@@ -76,6 +77,7 @@ const connect = async (
     path = "/",
     label = "main",
     holdReplay = false,
+    unreachable = false,
     installed = version,
     updater,
     exit,
@@ -90,6 +92,7 @@ const connect = async (
   }
   const replay = holdReplay ? holding() : undefined;
   await page.exposeBinding("speechifySend", (_source, line: string) => {
+    if (unreachable) throw new Error("Broken pipe");
     if (!attached) deliverTo(page, app, replay, exit ?? crashedBefore);
     attached = true;
     return app.sendLine(line);
@@ -109,6 +112,7 @@ const connect = async (
   return {
     barRequests: () => page.evaluate(() => window.speechifyBarRequests),
     timesShown: () => page.evaluate(() => window.speechifyShown),
+    exit: (how: Exit) => page.evaluate((payload) => window.speechifyExit(payload), how),
     settingsOpened: () => page.evaluate(() => window.speechifyOpened),
     replayHeld: () => replay?.held ?? Promise.resolve(),
     releaseReplay: () => replay?.release(),

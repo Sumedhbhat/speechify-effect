@@ -66,5 +66,7 @@ export const run = Effect.gen(function* () {
       if (action._tag === "Cancel") yield* end("cancel");
     });
 
-  yield* keepListening(handle, Effect.andThen(end("cancel"), Ref.set(trigger, idle)));
+  yield* keepListening(handle, ({ permission }) =>
+    Effect.andThen(end(permission === undefined ? "finish" : "keep"), Ref.set(trigger, idle)),
+  );
 }).pipe(Effect.scoped);

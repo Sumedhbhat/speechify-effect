@@ -103,8 +103,12 @@ export const Problem = ({ problem }: { readonly problem: Shown }) => {
   const { error, run } = useAttempt(async () => {
     if (permission) await openSettings(permission);
   });
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    void shown.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div className="problem">
+    <div className="problem" ref={shown}>
       <p className="error" role="alert">
         {problem.message}
       </p>

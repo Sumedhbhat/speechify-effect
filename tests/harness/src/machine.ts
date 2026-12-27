@@ -136,17 +136,25 @@ const permissionsFrom = (
   });
 };
 
+export interface Break {
+  readonly message: string;
+  readonly opens?: boolean;
+}
+
 const keysFrom = (
   events: Queue.Queue<KeyEvent, Cause.Done>,
   keysFail: string | undefined,
-  broken: Ref.Ref<Option.Option<string>>,
+  broken: Ref.Ref<Option.Option<Break>>,
 ) => {
   const requireWorking = Effect.flatMap(
     Ref.get(broken),
     Option.match({
       onNone: () => Effect.void,
-      onSome: (message) => Effect.fail(new PlatformError({ message })),
+      onSome: ({ message }) => Effect.fail(new PlatformError({ message })),
     }),
+  );
+  const requireOpening = Effect.flatMap(Ref.get(broken), (now) =>
+    Option.isSome(now) && now.value.opens ? Effect.void : requireWorking,
   );
   const untilBroken = requireWorking.pipe(
     Effect.repeat({ schedule: Schedule.spaced("50 millis") }),
@@ -154,7 +162,7 @@ const keysFrom = (
   return keysFail === undefined
     ? Layer.succeed(Keys, {
         listen: Effect.as(
-          requireWorking,
+          requireOpening,
           Stream.merge(Stream.fromQueue(events), Stream.drain(Stream.fromEffect(untilBroken))),
         ),
       })
@@ -188,7 +196,7 @@ export const makeMachine = (options: MachineOptions) =>
       Accessibility: yield* Ref.make(!options.without?.includes("Accessibility")),
       Microphone: yield* Ref.make(!options.without?.includes("Microphone")),
     };
-    const keysBroken = yield* Ref.make(Option.none<string>());
+    const keysBroken = yield* Ref.make(Option.none<Break>());
     const asked = yield* Ref.make<ReadonlyArray<Permission>>([]);
     const download = options.holdDownload
       ? Option.some(yield* Deferred.make<void>())
@@ -269,8 +277,7 @@ export const makeMachine = (options: MachineOptions) =>
       permissions: permissionsFrom(allowed, asked),
       setAllowed: (permission: Permission, yes: boolean) => Ref.set(allowed[permission], yes),
       asked: Ref.get(asked),
-      breakKeys: (message: string | undefined) =>
-        Ref.set(keysBroken, Option.fromNullishOr(message)),
+      breakKeys: (how: Break | undefined) => Ref.set(keysBroken, Option.fromNullishOr(how)),
       heardOnce: () => Queue.offerUnsafe(heard, undefined),
       finishDownload: Option.match(download, {
         onNone: () => Effect.void,

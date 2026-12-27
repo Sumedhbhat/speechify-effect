@@ -76,7 +76,6 @@ export const connect = async ({ onEvent, onExit, onFailure }: Handlers): Promise
     }
   } catch (cause) {
     clearTimeout(deadline);
-    disconnect();
     const earlier = await exitSoFar();
     if (earlier) onExit(earlier);
     else onFailure(`The window could not reach Speechify: ${describe(cause)}`);

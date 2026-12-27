@@ -1,7 +1,7 @@
 import type { Key, Timing } from "@speechify/core";
 import { keyNames } from "../keys.ts";
 import { Problem } from "../Permission.tsx";
-import { type Log as Logged, problems, type Status as State } from "../status.ts";
+import { type Log as Logged, problems, type Status as State, unheard } from "../status.ts";
 
 const headline = (phase: State["phase"], key: Key, handsFree: boolean): string => {
   switch (phase) {
@@ -72,7 +72,7 @@ interface Props {
 export const Status = ({ status, dictationKey, handsFree }: Props) => (
   <section className="page">
     <h1 aria-live="polite">
-      {status.keysLost !== undefined && status.phase === "ready"
+      {unheard(status)
         ? "Can’t hear the dictation key"
         : headline(status.phase, dictationKey, handsFree)}
     </h1>
