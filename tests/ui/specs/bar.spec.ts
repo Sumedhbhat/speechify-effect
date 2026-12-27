@@ -4,6 +4,9 @@ import { expect, test } from "./fixtures.ts";
 
 const [clip] = clips;
 
+const noise = (loudness: number) =>
+  Float32Array.from({ length: 32_000 }, () => (Math.random() * 2 - 1) * loudness * Math.sqrt(3));
+
 const lines = (page: Page) => page.getByLabel("Microphone level").locator("span");
 
 const tallest = (page: Page) =>
@@ -44,6 +47,26 @@ test("the bar moves with the voice, never shows the words, then hides", async ({
   await expect.poll(async () => (await bar.barRequests()).at(-1)).toBe(false);
   await expect(lines(page)).toHaveCount(0);
 });
+
+for (const loudness of [0.003, 0.012])
+  test(`the bar stays flat through room noise of ${loudness}`, async ({
+    page,
+    launch,
+    openWindow,
+  }) => {
+    const app = await launch();
+    await openWindow(app, await asBar(page));
+    await app.waitFor("Ready");
+    const release = await app.pressAndHold(noise(loudness));
+    await expect(lines(page)).toHaveCount(9);
+    const levels = app.messages.flatMap((message) =>
+      message._tag === "Numbered" && message.event._tag === "Level" ? [message.event.level] : [],
+    );
+    expect(levels.length).toBeGreaterThan(5);
+    expect(Math.max(...levels)).toBe(0);
+    expect(await tallest(page)).toBeLessThan(4);
+    await release();
+  });
 
 test("the bar hides if the dictation program stops mid-dictation", async ({
   page,

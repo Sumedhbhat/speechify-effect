@@ -1,7 +1,7 @@
 import { Deferred, Effect, Fiber } from "effect";
 import { allowedSince } from "./access.ts";
 import { keep } from "./keeper.ts";
-import { level } from "./level.ts";
+import { voiceMeter } from "./level.ts";
 import { Feedback, Microphone, Paste } from "./platform.ts";
 import { Recognizer } from "./recognizer.ts";
 import { keepInHistory } from "./recovery.ts";
@@ -80,6 +80,7 @@ export const dictate = (press: Press) =>
     const feedback = yield* Feedback;
     const recording = yield* microphone.open;
     const kept = yield* keptWhileSpeaking;
+    const level = voiceMeter();
     const keeper = yield* keep(recording, kept, (audio) =>
       feedback.report({ _tag: "Level", level: level(audio), dictation: press.dictation }),
     );
