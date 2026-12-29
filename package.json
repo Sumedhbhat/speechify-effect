@@ -24,12 +24,12 @@
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
-    "@tauri-apps/cli": "2.13.0",
+    "@tauri-apps/cli": "2.13.1",
     "@types/node": "24.19.4",
     "husky": "9.1.7",
-    "nx": "24.1.0",
-    "oxfmt": "0.81.0",
-    "oxlint": "1.96.0",
+    "nx": "24.1.1",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "typescript": "6.0.3"
   },
   "overrides": {
