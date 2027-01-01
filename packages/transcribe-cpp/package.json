@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@speechify/core": "*",
-    "effect": "4.1.7",
-    "transcribe-cpp": "0.5.2"
+    "effect": "4.2.1",
+    "transcribe-cpp": "0.6.0"
   }
 }
