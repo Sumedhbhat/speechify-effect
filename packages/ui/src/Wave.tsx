@@ -1,36 +1,50 @@
 import { type RefObject, useEffect, useRef } from "react";
 
-const heights = [0.45, 0.6, 0.78, 0.92, 1, 0.92, 0.78, 0.6, 0.45];
+const barsInView = 32;
+const barSpacing = 4;
+const barMillis = 62;
 const flat = 0.14;
-const gain = 1.8;
-const riseMillis = 18;
-const fallMillis = 130;
-const fadeMillis = 200;
+const contrast = 1.3;
+const followMillis = 35;
+const fadeMillis = 600;
 const longestStepMillis = 100;
 
+const bars = Array.from({ length: barsInView + 1 }, (_, bar) => bar);
+
 const left = (step: number, millis: number) => Math.exp(-step / millis);
-const sway = (time: number, bar: number) => 0.72 + 0.28 * Math.sin(time / 150 + bar * 1.7);
 
 export const Wave = ({ level }: { readonly level: RefObject<number> }) => {
-  const wave = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let recorded: ReadonlyArray<number> = Array.from({ length: barsInView }, () => 0);
     let shown = 0;
+    let filled = 0;
     let frame = 0;
     let before: number | undefined;
+
+    const setHeight = (bar: number, loudness: number) => {
+      const line = track.current?.children[bar];
+      const scale = flat + (1 - flat) * loudness ** contrast;
+      if (line instanceof HTMLElement) line.style.transform = `scaleY(${scale.toFixed(3)})`;
+    };
+
     const draw = (time: number) => {
       const step = Math.min(longestStepMillis, time - (before ?? time));
       before = time;
-      const pace = level.current > shown ? riseMillis : fallMillis;
-      shown += (level.current - shown) * (1 - left(step, pace));
+      shown += (level.current - shown) * (1 - left(step, followMillis));
       level.current *= left(step, fadeMillis);
-      const loud = Math.min(1, shown * gain);
-      heights.forEach((height, bar) => {
-        const line = wave.current?.children[bar];
-        const scale = flat + (1 - flat) * loud * height * (still ? 1 : sway(time, bar));
-        if (line instanceof HTMLElement) line.style.transform = `scaleY(${scale.toFixed(3)})`;
-      });
+      setHeight(barsInView, shown);
+
+      filled += step / barMillis;
+      while (filled >= 1) {
+        filled -= 1;
+        recorded = [...recorded.slice(1), shown];
+        recorded.forEach((loudness, bar) => setHeight(bar, loudness));
+      }
+      const slid = still ? barSpacing : filled * barSpacing;
+      if (track.current) track.current.style.transform = `translateX(${(-slid).toFixed(2)}px)`;
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
@@ -41,10 +55,12 @@ export const Wave = ({ level }: { readonly level: RefObject<number> }) => {
   }, [level]);
 
   return (
-    <div ref={wave} className="wave" role="img" aria-label="Microphone level">
-      {heights.map((_, bar) => (
-        <span key={bar} />
-      ))}
+    <div className="wave" role="img" aria-label="Microphone level">
+      <div ref={track} className="track">
+        {bars.map((bar) => (
+          <span key={bar} />
+        ))}
+      </div>
     </div>
   );
 };
