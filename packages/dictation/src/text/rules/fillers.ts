@@ -7,7 +7,7 @@ import {
   mapLines,
   splitToken,
   type Token,
-} from "../tokens.ts";
+} from "@speechify/words";
 
 export const fillers: ReadonlySet<string> = new Set([
   "um",

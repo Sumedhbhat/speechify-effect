@@ -16,7 +16,7 @@ export class Keys extends Context.Service<
       Scope.Scope
     >;
   }
->()("@speechify/shortcuts/Keys") {}
+>()("@speechify/contracts/Keys") {}
 
 export class Permissions extends Context.Service<
   Permissions,
@@ -24,4 +24,4 @@ export class Permissions extends Context.Service<
     readonly check: Effect.Effect<ReadonlyArray<PermissionState>, PlatformError>;
     readonly ask: (permission: Permission) => Effect.Effect<void, PlatformError>;
   }
->()("@speechify/shortcuts/Permissions") {}
+>()("@speechify/contracts/Permissions") {}

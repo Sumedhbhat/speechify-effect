@@ -9,7 +9,7 @@ import {
   remember,
   snapshot,
 } from "@speechify/protocol";
-import { Permissions } from "@speechify/shortcuts";
+import { Permissions } from "@speechify/contracts";
 import { Effect, Queue, Ref, Schema, Semaphore, Stdio, Stream } from "effect";
 
 const encodeLine = Schema.encodeSync(MessageLine);

@@ -9,5 +9,10 @@
   "dependencies": {
     "@speechify/protocol": "*",
     "effect": "4.1.7"
+  },
+  "nx": {
+    "tags": [
+      "type:feature"
+    ]
   }
 }

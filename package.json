@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node apps/sidecar/src/main.ts",
     "check": "nx run-many -t typecheck",
-    "lint": "oxlint",
+    "lint": "oxlint && bun run lint:types",
+    "lint:types": "node --test scripts/project-types.test.mjs",
     "test": "nx run-many -t test",
     "dev": "bun run --cwd apps/desktop dev",
     "build": "bun run --cwd apps/desktop build",

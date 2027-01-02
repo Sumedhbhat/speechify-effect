@@ -1,6 +1,6 @@
 import { Context, Duration, Effect, Ref, Schedule, Stream, SubscriptionRef } from "effect";
 import { type PermissionState, PlatformError, type Event, Feedback } from "@speechify/protocol";
-import { type KeyEvent, Keys, Permissions } from "./services.ts";
+import { type KeyEvent, Keys, Permissions } from "@speechify/contracts";
 
 type States = ReadonlyArray<PermissionState>;
 

@@ -7,6 +7,7 @@
     "test": "node --test --test-concurrency=2 \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@speechify/contracts": "*",
     "@speechify/dictation": "*",
     "@speechify/harness": "*",
     "@speechify/os": "*",
@@ -15,5 +16,10 @@
     "@speechify/user-data": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7"
+  },
+  "nx": {
+    "tags": [
+      "type:test"
+    ]
   }
 }

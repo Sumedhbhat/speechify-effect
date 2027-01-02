@@ -23,6 +23,8 @@ An [Nx](https://nx.dev) workspace over Bun workspaces.
 | `@speechify/shortcuts`      | `packages/shortcuts/`      | Key gestures, access checks and listener recovery                        |
 | `@speechify/dictation`      | `packages/dictation/`      | Live or recorded speech to text, cleanup and polishing                   |
 | `@speechify/user-data`      | `packages/user-data/`      | Settings, vocabulary, history and unfinished audio                       |
+| `@speechify/contracts`      | `packages/contracts/`      | Interfaces shared by the application, features and native adapters       |
+| `@speechify/words`          | `packages/words/`          | Word parsing and vocabulary normalization                                |
 | `@speechify/protocol`       | `packages/protocol/`       | Commands, events, snapshots and shared data shapes                       |
 | `@speechify/updates`        | `packages/updates/`        | Release selection, download and installation requests                    |
 | `@speechify/transcribe-cpp` | `packages/transcribe-cpp/` | The speech model, through transcribe.cpp                                 |

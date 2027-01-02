@@ -24,8 +24,16 @@ export const checkout = (root: string, name: string, ref: string) => {
   run("git", ["worktree", "add", "--detach", dir, ref], root);
   const harness = join(dir, "tests/harness");
   const manifest = join(harness, "package.json");
-  const legacy = existsSync(join(dir, "packages/core/package.json"));
-  const bindings = legacy ? readFileSync(manifest, "utf8") : undefined;
+  const program = join(harness, "src/program.ts");
+  // A base with its own bindings knows which packages supply its services.
+  // Revisions before the first split still expose all services through core.
+  const oldManifest = readFileSync(manifest, "utf8");
+  const bindings = existsSync(program)
+    ? readFileSync(program, "utf8")
+    : `export * from "@speechify/core";
+       export { LibraryIn as UserDataIn } from "@speechify/os/library";
+       export { UnfinishedIn } from "@speechify/os/unfinished";
+      `;
   for (const tool of tools) {
     rmSync(join(dir, tool), { recursive: true, force: true });
     cpSync(join(root, tool), join(dir, tool), {
@@ -33,18 +41,10 @@ export const checkout = (root: string, name: string, ref: string) => {
       filter: (path) => !path.includes("node_modules"),
     });
   }
-  // Compare against the pre-split app using its workspace names. The driver,
-  // audio, commands and measurement code still come from the PR on both sides.
-  if (bindings !== undefined) {
-    writeFileSync(manifest, bindings);
-    writeFileSync(
-      join(harness, "src/program.ts"),
-      `
-      export * from "@speechify/core";
-      export { LibraryIn as UserDataIn } from "@speechify/os/library";
-      export { UnfinishedIn } from "@speechify/os/unfinished";
-    `,
-    );
+  // Only adapt bindings when the base predates the contracts package.
+  if (!existsSync(join(dir, "packages/contracts/package.json"))) {
+    writeFileSync(manifest, oldManifest);
+    writeFileSync(program, bindings);
   }
   run("bun", ["install"], dir);
   return dir;

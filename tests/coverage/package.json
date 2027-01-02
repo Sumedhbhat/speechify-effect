@@ -7,5 +7,10 @@
   },
   "devDependencies": {
     "monocart-coverage-reports": "3.3.1"
+  },
+  "nx": {
+    "tags": [
+      "type:test"
+    ]
   }
 }

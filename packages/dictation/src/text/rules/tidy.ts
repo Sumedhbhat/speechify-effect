@@ -1,4 +1,4 @@
-import { capitaliseIfPlain, isStandalonePunctuation, type Kept, mapLines } from "../tokens.ts";
+import { capitaliseIfPlain, isStandalonePunctuation, type Kept, mapLines } from "@speechify/words";
 
 const isDangling = (token: string) => isStandalonePunctuation(token) && !/[.?!]/.test(token);
 

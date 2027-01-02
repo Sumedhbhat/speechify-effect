@@ -4,7 +4,6 @@ import { keepListening } from "./access.ts";
 import { idle, step } from "./trigger.ts";
 
 export { Access, allowedSince, lossesSoFar, watchPermissions } from "./access.ts";
-export { type KeyEvent, Keys, Permissions } from "./services.ts";
 export { shortestPressMillis } from "./trigger.ts";
 
 interface Controls<R> {

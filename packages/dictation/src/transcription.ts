@@ -1,7 +1,7 @@
 import { Cause, Clock, Effect, Queue } from "effect";
 import type { PlatformError, Transcript } from "@speechify/protocol";
 import { isSilent, pause, quietest } from "./quiet.ts";
-import { type Reserved, sampleRate, type Streaming } from "./recognizer.ts";
+import { type Reserved, sampleRate, type Streaming } from "@speechify/contracts";
 
 const fullText = ({ committed, tentative }: Transcript) => (committed + tentative).trim();
 

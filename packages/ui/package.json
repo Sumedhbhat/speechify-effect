@@ -32,6 +32,9 @@
           "{projectRoot}/dist"
         ]
       }
-    }
+    },
+    "tags": [
+      "type:app"
+    ]
   }
 }

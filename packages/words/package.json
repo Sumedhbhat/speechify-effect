@@ -1,0 +1,14 @@
+{
+  "name": "@speechify/words",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "nx": {
+    "tags": [
+      "type:util"
+    ]
+  }
+}

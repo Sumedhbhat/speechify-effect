@@ -11,5 +11,10 @@
     "@speechify/os": "*",
     "effect": "4.1.7",
     "koffi": "3.5.0"
+  },
+  "nx": {
+    "tags": [
+      "type:test"
+    ]
   }
 }

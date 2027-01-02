@@ -1,5 +1,4 @@
-import { Microphone } from "@speechify/os/services";
-import { Recognizer, sampleRate } from "@speechify/dictation/recognizer";
+import { Microphone, Recognizer, sampleRate } from "@speechify/contracts";
 import { MicrophoneLive } from "@speechify/os/microphone";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Speaker } from "decibri";

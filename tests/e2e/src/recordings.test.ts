@@ -1,6 +1,5 @@
 import { DictationEngine } from "@speechify/dictation";
-import { Chat } from "@speechify/dictation/chat";
-import { Recognizer } from "@speechify/dictation/recognizer";
+import { Chat, Recognizer } from "@speechify/contracts";
 import { Effect, Layer } from "effect";
 import {
   type App,
