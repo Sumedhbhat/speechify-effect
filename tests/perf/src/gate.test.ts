@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { confirmed } from "./gate.ts";
+import { confirmed, markedPhases } from "./gate.ts";
 import type { Metric, Sample } from "./protocol.ts";
 import { judge, type Pair } from "./stats.ts";
 
@@ -103,4 +103,28 @@ test("the report puts each number beside the base build's and marks only the slo
   assert.match(row("Sidecar start") ?? "", /same program/);
   const record = JSON.parse(readFileSync(join(dir, "performance.json"), "utf8"));
   assert.ok(record.platforms.Linux.release.wall > 1600);
+});
+
+const halves = (slower: Partial<Record<Metric, number>>) =>
+  markedPhases(samplesFor(slower), "Linux", 0);
+
+test("only the half of the measurement with a marked row is confirmed", () => {
+  assert.deepEqual(halves({}), []);
+  assert.deepEqual(halves({ start: 1.4 }), ["cold"]);
+  assert.deepEqual(halves({ release: 1.4 }), ["warm"]);
+  assert.deepEqual(halves({ load: 1.4, polish: 1.4 }), ["cold", "warm"]);
+});
+
+test("a marked start is confirmed without a second batch of dictation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "speechify-perf-"));
+  const lines = samplesFor({ start: 1.4 })
+    .filter((sample) => sample.batch === 0 || sample.phase === "cold")
+    .map((sample) => JSON.stringify(sample));
+  writeFileSync(join(dir, "samples-Linux.jsonl"), `${lines.join("\n")}\n`);
+  const report = fileURLToPath(new URL("report.ts", import.meta.url));
+  execFileSync(process.execPath, [report, "--in", dir, "--out", dir, "--commit", "abcdef1234"]);
+  const comment = readFileSync(join(dir, "comment.md"), "utf8");
+  assert.match(comment, /\| Sidecar start .*⚠️ slower/);
+  assert.equal(comment.match(/⚠️|🟢/g)?.length, 1);
+  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /\| Linux \| Polish .* \| – \|/);
 });

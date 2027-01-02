@@ -144,7 +144,11 @@ const droppedNotes = measured.flatMap((entry) =>
 const legend = [
   "Each number is this branch's, with the base build's beside it, both measured in the same job, item by item in alternating order.",
   "A change is marked only when a 99% sign-test interval of the paired ratios lies wholly beyond ±5% (±10% for start and loading on macOS), the change is above a floor, and a second batch measured in the opposite order agrees.",
-  "On macOS a 30% slowdown is caught about 75–90% of the time for dictation, but rarely for start and loading; an unmarked macOS row is not proof of no change.",
+  ...(measured.some((entry) => entry.platform === "macOS")
+    ? [
+        "On macOS a 30% slowdown is caught about 75–90% of the time for dictation, but rarely for start and loading; an unmarked macOS row is not proof of no change.",
+      ]
+    : []),
 ].join(" ");
 
 const comment = [
@@ -162,7 +166,7 @@ const comment = [
 ].join("\n");
 
 const describe = (verdict: Verdict | undefined) =>
-  verdict === undefined
+  verdict === undefined || verdict.pairs === 0
     ? "–"
     : `${percent(verdict.ratio)}, interval ${percent(verdict.low) || "open"} to ${percent(verdict.high) || "open"}: ${verdict.mark} (${verdict.pairs} pairs)`;
 
