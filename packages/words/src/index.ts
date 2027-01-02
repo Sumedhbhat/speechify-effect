@@ -38,6 +38,8 @@ export const wordPattern = /[^\p{White_Space}]+/gu;
 
 export const wordsOf = (text: string): ReadonlyArray<string> => text.match(wordPattern) ?? [];
 
+export const normalizeTerm = (text: string) => wordsOf(text.normalize("NFC")).join(" ");
+
 export type Kept = ReadonlySet<string>;
 
 export const nothingKept: Kept = new Set();

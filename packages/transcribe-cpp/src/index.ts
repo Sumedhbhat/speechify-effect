@@ -1,5 +1,5 @@
 import { describe, type Transcript } from "@speechify/protocol";
-import { Recognizer, RecognizerError } from "@speechify/dictation/recognizer";
+import { Recognizer, RecognizerError } from "@speechify/contracts";
 import { Effect, Layer, Semaphore } from "effect";
 import { type ModelOptions, type Session, type Stream, TranscribeModel } from "transcribe-cpp";
 

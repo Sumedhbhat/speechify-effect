@@ -1,5 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import { Chat, type ModelServer } from "../chat.ts";
+import { Chat, type ModelServer } from "@speechify/contracts";
 import { TextProblem } from "../errors.ts";
 import { polishStage, spans, stageAttribute } from "../tracing.ts";
 import { systemPrompt } from "./polish/prompt.ts";
@@ -9,7 +9,7 @@ import { collapseRepeats } from "./rules/repeats.ts";
 import { tidy } from "./rules/tidy.ts";
 import { spellingsOf } from "./terms.ts";
 import type { Term } from "@speechify/protocol";
-import { type Kept, splitToken } from "./tokens.ts";
+import { type Kept, splitToken } from "@speechify/words";
 import { respell } from "./vocabulary.ts";
 
 export interface TextChoices {

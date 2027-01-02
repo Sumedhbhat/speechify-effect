@@ -19,7 +19,7 @@ Each number comes from the real program, started by the test harness in `tests/h
 
 The `Performance` jobs on Linux and Windows run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected, both by the pull request and since its last commit whose performance was settled ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
 
-1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness. For a base predating the package split, the runner binds that harness to the earlier workspace names in the temporary checkout.
+1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness. For a base predating the contracts package, the runner uses the earlier workspace names and service bindings in the temporary checkout. Both builds use the same audio, commands and measurements.
 2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and all its transitive workspace dependencies, and the exact version of every package they load. A pull request that Nx says affects the sidecar but doesn't change the program, such as an edit to the CI workflow, stops here.
 3. Starts each build from cold ten times, alternating which goes first, for the start, model-load and memory rows.
 4. Starts one long-lived process per build and hands them the same work one item at a time: one clip, then one polishing pass, and so on, four times over. The order alternates `AB BA AB …`, so each pair of items runs seconds apart on the same machine and slow drift in the runner's speed cancels out.

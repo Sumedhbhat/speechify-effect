@@ -1,9 +1,6 @@
-import { Access, type Keys, watchPermissions } from "@speechify/shortcuts";
-import type { Chat } from "@speechify/dictation/chat";
-import type { Models } from "@speechify/dictation/models";
-import type { Recognizer } from "@speechify/dictation/recognizer";
+import { Access, watchPermissions } from "@speechify/shortcuts";
+import type { Chat, Keys, Microphone, Models, Paste, Recognizer } from "@speechify/contracts";
 import { failure, Feedback, type Timing } from "@speechify/protocol";
-import type { Microphone, Paste } from "@speechify/os/services";
 import { start } from "./session/start.ts";
 import { timingTracer } from "./session/timing.ts";
 import { Effect, Layer, Queue, Stream } from "effect";

@@ -1,6 +1,6 @@
 import { Data } from "effect";
 import type { Key, Settings } from "@speechify/protocol";
-import type { KeyEvent } from "./services.ts";
+import type { KeyEvent } from "@speechify/contracts";
 
 type Shortcut = Pick<Settings, "key" | "handsFree">;
 

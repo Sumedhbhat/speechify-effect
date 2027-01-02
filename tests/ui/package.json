@@ -13,5 +13,10 @@
     "@speechify/updates": "*",
     "@tauri-apps/api": "2.13.0",
     "vite": "8.4.0"
+  },
+  "nx": {
+    "tags": [
+      "type:test"
+    ]
   }
 }

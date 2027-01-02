@@ -18,6 +18,27 @@ Tauri desktop shell
 
 These boxes describe responsibilities. Each package is a private library of code that runs inside its caller. A package has no separate process, server or download. The [feature index](../AGENTS.md) pairs each part with a test. [Design](design.md) covers the tradeoffs.
 
+## Project types
+
+Each Nx project has one `type:` tag under `nx.tags` in its package manifest. The type describes what the project does. For example, `ui` starts the whole React application, so its type is `app`. A reusable component library would use `type:ui`.
+
+| Type          | Current projects                               | May directly import                               |
+| ------------- | ---------------------------------------------- | ------------------------------------------------- |
+| `app`         | desktop, sidecar, ui                           | feature, ui, data-access, adapter, contract, util |
+| `feature`     | dictation, shortcuts, updates                  | ui, data-access, contract, util                   |
+| `ui`          | Reserved for component libraries               | ui, contract, util                                |
+| `data-access` | user-data                                      | data-access, contract, util                       |
+| `adapter`     | os, transcribe-cpp                             | contract, util                                    |
+| `contract`    | contracts, protocol                            | contract, util                                    |
+| `util`        | words                                          | util                                              |
+| `test`        | coverage, e2e, harness, mutation, perf, ui-e2e | All types                                         |
+
+The desktop build packages the window and sidecar through implicit Nx dependencies. Direct imports between apps are forbidden. The [rules](../scripts/project-types.mjs) check the workspace graph, including imports Nx resolves in source files and dependencies declared in manifests. External packages have no workspace type.
+
+For example, the dictation feature uses the [Recognizer interface](../packages/contracts/src/recognizer.ts). The transcribe-cpp adapter implements it. The sidecar connects them. This lets the adapter change without importing the feature.
+
+Run `bunx nx show projects --projects 'tag:type:feature'` to list the features. Run `bun run lint:types` to check dependencies locally. The same check runs in CI through `bun run lint`.
+
 ## Follow a single recording
 
 1. [Desktop setup](../apps/desktop/src/main.rs) starts the tray and the sidecar. [The sidecar](../apps/sidecar/src/serve.ts) accepts commands while [startup](../apps/sidecar/src/session/start.ts) finds and loads the model. Once permissions allow it, the [listener](../packages/shortcuts/src/access.ts) reports `Ready`.

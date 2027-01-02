@@ -12,6 +12,8 @@ const requiredLines = 85;
 
 const nodeDirs = [
   "apps/sidecar/src",
+  "packages/contracts/src",
+  "packages/words/src",
   "packages/dictation/src",
   "packages/protocol/src",
   "packages/shortcuts/src",

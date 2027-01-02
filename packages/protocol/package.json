@@ -8,5 +8,10 @@
   },
   "dependencies": {
     "effect": "4.1.7"
+  },
+  "nx": {
+    "tags": [
+      "type:contract"
+    ]
   }
 }

@@ -1,13 +1,33 @@
-import {
-  Chat,
-  type ModelServer,
-  refusalFor,
-  serverAddress,
-  shownAddress,
-  speaksOpenAi,
-} from "@speechify/dictation/chat";
+import { Chat, type ModelServer } from "@speechify/contracts";
 import { describe, PlatformError } from "@speechify/protocol";
 import { Effect, Layer, Ref } from "effect";
+
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+const withoutTrailingSlashes = (text: string) => {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "/") end -= 1;
+  return text.slice(0, end);
+};
+
+const serverAddress = (server: ModelServer) => withoutTrailingSlashes(server.url.trim());
+
+const shownAddress = (server: ModelServer) => serverAddress(server).replace(/\/\/[^/@]*@/u, "//");
+
+const speaksOpenAi = (server: ModelServer) => serverAddress(server).endsWith("/v1");
+
+const refusalFor = (server: ModelServer): string | undefined => {
+  const url = URL.parse(serverAddress(server));
+  if (url === null || !["http:", "https:"].includes(url.protocol)) {
+    return `the language model address "${shownAddress(server)}" needs http:// or https://`;
+  }
+  if (url.username !== "" || url.password !== "") {
+    return "the language model address can't hold a user name or password";
+  }
+  return url.protocol === "http:" && !loopbackHosts.has(url.hostname)
+    ? "a language model on another machine needs an https:// address, so dictations aren't sent in the clear"
+    : undefined;
+};
 
 const timeoutMillis = 15_000;
 

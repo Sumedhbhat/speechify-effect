@@ -1,4 +1,4 @@
-import { Chat } from "@speechify/dictation/chat";
+import { Chat } from "@speechify/contracts";
 import type { Term } from "@speechify/protocol";
 import { type TextChoices, TextPipeline } from "@speechify/dictation/text";
 import { Effect, Layer } from "effect";
