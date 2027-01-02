@@ -1,4 +1,4 @@
-import { Updater } from "@speechify/core";
+import { Updater } from "@speechify/updates";
 import { Effect, Layer } from "effect";
 
 export const fakeUpdater = (

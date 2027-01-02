@@ -8,9 +8,12 @@
   },
   "dependencies": {
     "@effect/platform-node-shared": "4.1.7",
-    "@speechify/core": "*",
+    "@speechify/dictation": "*",
     "@speechify/os": "*",
+    "@speechify/protocol": "*",
+    "@speechify/shortcuts": "*",
     "@speechify/transcribe-cpp": "*",
+    "@speechify/user-data": "*",
     "effect": "4.1.7"
   },
   "nx": {

@@ -1,21 +1,15 @@
+import { UserData } from "@speechify/user-data";
 import {
-  addTerm,
-  changeSettings,
-  changeVocabulary,
   type Command,
   type Event,
   historyShown,
-  Library,
   type Message,
   MessageLine,
   nothingRemembered,
-  Permissions,
   remember,
-  removeTerm,
-  type SettingsChanges,
   snapshot,
-  type Term,
-} from "@speechify/core";
+} from "@speechify/protocol";
+import { Permissions } from "@speechify/shortcuts";
 import { Effect, Queue, Ref, Schema, Semaphore, Stdio, Stream } from "effect";
 
 const encodeLine = Schema.encodeSync(MessageLine);
@@ -23,7 +17,7 @@ const outgoingCapacity = 1024;
 
 export const makeBridge = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;
-  const library = yield* Library;
+  const data = yield* UserData;
   const permissions = yield* Permissions;
   const outgoing = yield* Queue.bounded<string>(outgoingCapacity);
   yield* Stream.fromQueue(outgoing).pipe(Stream.run(stdio.stdout()), Effect.forkScoped);
@@ -41,24 +35,16 @@ export const makeBridge = Effect.gen(function* () {
   const answer = (id: string) => (error?: { readonly message: string }) =>
     send(error ? { _tag: "Answer", id, error: error.message } : { _tag: "Answer", id });
 
-  const withLibrary = Effect.provideService(Library, library);
-
-  const editSettings = (id: string, changes: SettingsChanges) =>
-    Effect.gen(function* () {
-      const settings = yield* changeSettings(changes);
-      yield* report({ _tag: "SettingsChanged", settings });
-      yield* answer(id)();
-    }).pipe(withLibrary, Effect.catch(answer(id)));
-
-  const editVocabulary = (
+  const changed = <A>(
     id: string,
-    change: (terms: ReadonlyArray<Term>) => ReadonlyArray<Term>,
+    save: Effect.Effect<A, { readonly message: string }>,
+    event: (value: A) => Event,
   ) =>
-    Effect.gen(function* () {
-      const terms = yield* changeVocabulary(change);
-      yield* report({ _tag: "VocabularyChanged", terms });
-      yield* answer(id)();
-    }).pipe(withLibrary, Effect.catch(answer(id)));
+    save.pipe(
+      Effect.flatMap((value) => report(event(value))),
+      Effect.andThen(answer(id)()),
+      Effect.catch(answer(id)),
+    );
 
   const handle = (command: Command) => {
     switch (command._tag) {
@@ -68,16 +54,25 @@ export const makeBridge = Effect.gen(function* () {
           inOrder.withPermits(1),
         );
       case "History":
-        return library.history(historyShown).pipe(
+        return data.history(historyShown).pipe(
           Effect.flatMap((entries) => send({ _tag: "History", id: command.id, entries })),
           Effect.catch(answer(command.id)),
         );
       case "ChangeSettings":
-        return editSettings(command.id, command.changes);
+        return changed(command.id, data.changeSettings(command.changes), (settings) => ({
+          _tag: "SettingsChanged",
+          settings,
+        }));
       case "AddTerm":
-        return editVocabulary(command.id, (terms) => addTerm(terms, command.term));
+        return changed(command.id, data.addTerm(command.term), (terms) => ({
+          _tag: "VocabularyChanged",
+          terms,
+        }));
       case "RemoveTerm":
-        return editVocabulary(command.id, (terms) => removeTerm(terms, command.written));
+        return changed(command.id, data.removeTerm(command.written), (terms) => ({
+          _tag: "VocabularyChanged",
+          terms,
+        }));
       case "AskPermission":
         return permissions
           .ask(command.permission)
@@ -85,10 +80,10 @@ export const makeBridge = Effect.gen(function* () {
     }
   };
 
-  const announceLibrary = Effect.gen(function* () {
-    yield* report({ _tag: "SettingsChanged", settings: yield* library.settings });
-    yield* report({ _tag: "VocabularyChanged", terms: yield* library.vocabulary });
+  const announceData = Effect.gen(function* () {
+    yield* report({ _tag: "SettingsChanged", settings: yield* data.settings });
+    yield* report({ _tag: "VocabularyChanged", terms: yield* data.vocabulary });
   });
 
-  return { report, handle, announceLibrary };
+  return { report, handle, announceData };
 });

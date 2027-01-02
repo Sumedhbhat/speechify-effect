@@ -1,19 +1,11 @@
-import {
-  Access,
-  type Chat,
-  failure,
-  Feedback,
-  type Keys,
-  type Microphone,
-  type Models,
-  type Paste,
-  type Recognizer,
-  start,
-  TextPipeline,
-  type Timing,
-  timingTracer,
-  watchPermissions,
-} from "@speechify/core";
+import { Access, type Keys, watchPermissions } from "@speechify/shortcuts";
+import type { Chat } from "@speechify/dictation/chat";
+import type { Models } from "@speechify/dictation/models";
+import type { Recognizer } from "@speechify/dictation/recognizer";
+import { failure, Feedback, type Timing } from "@speechify/protocol";
+import type { Microphone, Paste } from "@speechify/os/services";
+import { start } from "./session/start.ts";
+import { timingTracer } from "./session/timing.ts";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { makeBridge } from "./bridge.ts";
 import { commands } from "./commands.ts";
@@ -39,12 +31,10 @@ export const serve = <E1, E2>(
 ) =>
   Effect.gen(function* () {
     const bridge = yield* makeBridge;
-    yield* bridge.announceLibrary;
+    yield* bridge.announceData;
     const feedback = Layer.succeed(Feedback, { report: bridge.report });
     const access = Layer.succeed(Access, yield* watchPermissions.pipe(Effect.provide(feedback)));
-    const platform = Layer.mergeAll(TextPipeline.layer, feedback, access).pipe(
-      Layer.provideMerge(machine),
-    );
+    const platform = Layer.mergeAll(feedback, access).pipe(Layer.provideMerge(machine));
     const tracer = yield* reportTimings((timing, dictation) =>
       Effect.andThen(
         Effect.logInfo("dictation timed", timing),

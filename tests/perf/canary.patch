@@ -22,8 +22,8 @@ index 3230fd5..654eb88 100644
    Effect.gen(function* () {
 +    spin(performance.now() * 0.3);
      const bridge = yield* makeBridge;
-     yield* bridge.announceLibrary;
-     const platform = Layer.mergeAll(
+     yield* bridge.announceData;
+     const feedback = Layer.succeed(Feedback, { report: bridge.report });
 diff --git a/packages/os/src/chat.ts b/packages/os/src/chat.ts
 index e5d7edb..60c1c5a 100644
 --- a/packages/os/src/chat.ts

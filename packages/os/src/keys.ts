@@ -1,4 +1,5 @@
-import { describe, type Key, type KeyEvent, Keys, PlatformError } from "@speechify/core";
+import { describe, type Key, PlatformError } from "@speechify/protocol";
+import { type KeyEvent, Keys } from "@speechify/shortcuts";
 import { Effect, Layer, Queue, Stream } from "effect";
 import { uIOhook, UiohookKey, type UiohookKeyboardEvent } from "uiohook-napi";
 import { listenOnMac } from "./macKeys.ts";

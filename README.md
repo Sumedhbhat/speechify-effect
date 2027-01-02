@@ -2,7 +2,7 @@
 
 Hold Right Shift (or the key you pick) and speak, or double-tap it to dictate hands-free. A local streaming speech model transcribes while you talk, a small bar near the bottom of the screen shows how loud you are, and when you release the key the text is pasted into the focused app, with names and terms from your word list spelled your way. Optionally, a local language model (Ollama by default) polishes the text before it is pasted.
 
-[docs/design.md](docs/design.md) explains how it is built.
+[How Speechify starts](docs/structure.md) maps the windows and dictation engine. The [feature index](AGENTS.md) pairs each change with its source files and tests. [Design](docs/design.md) explains the architecture in depth.
 
 ## Install
 
@@ -18,16 +18,20 @@ On Linux, install the `.deb` with `sudo apt install ./Speechify-Effect-<version>
 
 An [Nx](https://nx.dev) workspace over Bun workspaces.
 
-| Project                     | Directory                  | What it is                                                                                                  |
-| --------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `@speechify/core`           | `packages/core/`           | The program: the dictation loop, the services it needs, and the messages between the window and the sidecar |
-| `@speechify/transcribe-cpp` | `packages/transcribe-cpp/` | The speech model, through transcribe.cpp                                                                    |
-| `@speechify/os`             | `packages/os/`             | The desktop's keys, microphone, clipboard and model downloads                                               |
-| `@speechify/sidecar`        | `apps/sidecar/`            | The Node program that runs `core` and talks over stdin and stdout                                           |
-| `@speechify/desktop`        | `apps/desktop/`            | The Tauri window and tray, piping lines to the sidecar                                                      |
-| `@speechify/ui`             | `packages/ui/`             | The window, in React                                                                                        |
-| `@speechify/e2e`            | `tests/e2e/`               | Dictation scenarios with recorded clips, and the sidecar's protocol                                         |
-| `@speechify/ui-e2e`         | `tests/ui/`                | Playwright tests of the window                                                                              |
+| Project                     | Directory                  | What it is                                                               |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `@speechify/shortcuts`      | `packages/shortcuts/`      | Key gestures, access checks and listener recovery                        |
+| `@speechify/dictation`      | `packages/dictation/`      | Live or recorded speech to text, cleanup and polishing                   |
+| `@speechify/user-data`      | `packages/user-data/`      | Settings, vocabulary, history and unfinished audio                       |
+| `@speechify/protocol`       | `packages/protocol/`       | Commands, events, snapshots and shared data shapes                       |
+| `@speechify/updates`        | `packages/updates/`        | Release selection, download and installation requests                    |
+| `@speechify/transcribe-cpp` | `packages/transcribe-cpp/` | The speech model, through transcribe.cpp                                 |
+| `@speechify/os`             | `packages/os/`             | The desktop's keys, microphone, clipboard and model downloads            |
+| `@speechify/sidecar`        | `apps/sidecar/`            | The Node program that coordinates recordings, pastes and window commands |
+| `@speechify/desktop`        | `apps/desktop/`            | The Tauri window and tray, piping lines to the sidecar                   |
+| `@speechify/ui`             | `packages/ui/`             | The window, in React                                                     |
+| `@speechify/e2e`            | `tests/e2e/`               | Dictation scenarios with recorded clips, and the sidecar's protocol      |
+| `@speechify/ui-e2e`         | `tests/ui/`                | Playwright tests of the window                                           |
 
 ## Known gaps
 

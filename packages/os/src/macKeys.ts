@@ -1,4 +1,5 @@
-import { describe, type Key, type KeyEvent, PlatformError } from "@speechify/core";
+import { describe, type Key, PlatformError } from "@speechify/protocol";
+import type { KeyEvent } from "@speechify/shortcuts";
 import { Cause, Effect, Queue, Schedule, Stream } from "effect";
 import koffi from "koffi";
 import { frameworks } from "./mac.ts";

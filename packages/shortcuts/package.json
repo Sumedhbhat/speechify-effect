@@ -1,0 +1,13 @@
+{
+  "name": "@speechify/shortcuts",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@speechify/protocol": "*",
+    "effect": "4.1.7"
+  }
+}

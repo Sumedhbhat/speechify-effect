@@ -1,13 +1,12 @@
 import {
   Chat,
-  describe,
   type ModelServer,
-  PlatformError,
   refusalFor,
   serverAddress,
   shownAddress,
   speaksOpenAi,
-} from "@speechify/core";
+} from "@speechify/dictation/chat";
+import { describe, PlatformError } from "@speechify/protocol";
 import { Effect, Layer, Ref } from "effect";
 
 const timeoutMillis = 15_000;

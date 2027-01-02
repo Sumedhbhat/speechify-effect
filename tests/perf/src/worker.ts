@@ -1,5 +1,12 @@
-import { TextPipeline } from "@speechify/core";
-import { type App, chunkCount, clips, fakeChat, samples, startApp } from "@speechify/harness";
+import {
+  TextPipeline,
+  type App,
+  chunkCount,
+  clips,
+  fakeChat,
+  samples,
+  startApp,
+} from "@speechify/harness";
 import { ChatLive } from "@speechify/os/chat";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { between, memory, read, type Reading } from "./counters.ts";

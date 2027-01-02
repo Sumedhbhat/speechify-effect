@@ -1,14 +1,7 @@
 import { NodeStdio } from "@effect/platform-node-shared";
 import { runMain } from "@effect/platform-node-shared/NodeRuntime";
-import { inMemoryLibrary, keptNowhere } from "@speechify/core";
-import {
-  ChatLive,
-  Desktop,
-  LibraryIn,
-  ModelsIn,
-  PermissionsLive,
-  UnfinishedIn,
-} from "@speechify/os";
+import { inMemoryUserData, keptNowhere, UserDataIn, UnfinishedIn } from "@speechify/user-data";
+import { ChatLive, Desktop, ModelsIn, PermissionsLive } from "@speechify/os";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import { Config, Effect, Layer, References, Runtime } from "effect";
 import { serve } from "./serve.ts";
@@ -16,7 +9,7 @@ import { serve } from "./serve.ts";
 const program = Effect.gen(function* () {
   const dataDir = yield* Config.NonEmptyString("SPEECHIFY_DATA");
   const modelsDir = yield* Config.NonEmptyString("SPEECHIFY_MODELS");
-  const library = Layer.mergeAll(LibraryIn(dataDir), UnfinishedIn(dataDir)).pipe(
+  const data = Layer.mergeAll(UserDataIn(dataDir), UnfinishedIn(dataDir)).pipe(
     Layer.catchCause((cause) =>
       Layer.unwrap(
         Effect.as(
@@ -24,13 +17,13 @@ const program = Effect.gen(function* () {
             "the data folder could not be used, so settings, words and history are not kept",
             cause,
           ),
-          Layer.mergeAll(inMemoryLibrary, keptNowhere),
+          Layer.mergeAll(inMemoryUserData, keptNowhere),
         ),
       ),
     ),
   );
   const machine = Layer.mergeAll(Desktop, ModelsIn(modelsDir), ChatLive);
-  yield* serve(machine, TranscribeCpp.layer).pipe(Effect.provide([library, PermissionsLive]));
+  yield* serve(machine, TranscribeCpp.layer).pipe(Effect.provide([data, PermissionsLive]));
 }).pipe(Effect.scoped);
 
 const exitEvenWithNativeHandlesOpen: Runtime.Teardown = (exit, onExit) =>

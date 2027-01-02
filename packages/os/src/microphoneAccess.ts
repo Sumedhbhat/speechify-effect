@@ -1,4 +1,4 @@
-import { describe, PlatformError } from "@speechify/core";
+import { describe, PlatformError } from "@speechify/protocol";
 import { Effect } from "effect";
 import koffi from "koffi";
 import { frameworks } from "./mac.ts";

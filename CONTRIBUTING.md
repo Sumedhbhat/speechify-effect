@@ -138,7 +138,7 @@ It is slow, so it runs weekly and on demand from the **Mutation testing** workfl
 
 ```sh
 cd tests/mutation
-bun run mutate --mutate packages/core/src/trigger.ts,packages/core/src/text/rules/fillers.ts
+bun run mutate --mutate packages/shortcuts/src/trigger.ts,packages/dictation/src/text/rules/fillers.ts
 ```
 
 The report is in `.build/mutation/report.html`. Stryker edits your files in place while it runs and puts them back when it ends, so let it finish, or run `git checkout` on those files if you stop it. It remembers results in `.build/mutation/incremental.json` and only tests mutants again when their code or the tests change. The Playwright tests are left out, because each mutant would start a browser.

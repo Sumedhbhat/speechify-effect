@@ -1,4 +1,4 @@
-import { CommandLine } from "@speechify/core";
+import { CommandLine } from "@speechify/protocol";
 import { Effect, Schema, Stdio, Stream } from "effect";
 
 const decodeLine = Schema.decodeUnknownEffect(CommandLine);

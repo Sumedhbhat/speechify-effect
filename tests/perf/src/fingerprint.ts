@@ -2,8 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
-const program = ["apps/sidecar", "packages/core", "packages/os", "packages/transcribe-cpp"];
-
 interface Manifest {
   readonly dependencies?: Record<string, string>;
   readonly optionalDependencies?: Record<string, string>;
@@ -50,6 +48,6 @@ export const fingerprint = (root: string) => {
       if (found !== undefined) visit(found);
     }
   };
-  for (const workspace of program) visit(realpathSync(join(root, workspace)));
+  visit(realpathSync(join(root, "apps/sidecar")));
   return hash.digest("hex");
 };

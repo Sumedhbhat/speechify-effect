@@ -1,4 +1,6 @@
-import { describe, Microphone, PlatformError, sampleRate } from "@speechify/core";
+import { describe, PlatformError } from "@speechify/protocol";
+import { Microphone } from "./services.ts";
+import { sampleRate } from "@speechify/dictation/recognizer";
 import { DecibriError, Microphone as Capture } from "decibri";
 import { Cause, Effect, Layer, Queue, Stream } from "effect";
 import { privacyPage } from "./mac.ts";

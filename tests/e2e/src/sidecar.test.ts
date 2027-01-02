@@ -1,4 +1,4 @@
-import { type Command, type Event, type Message, MessageLine } from "@speechify/core";
+import { type Command, type Event, type Message, MessageLine } from "@speechify/protocol";
 import { modelPath } from "@speechify/harness";
 import { Effect, Schema } from "effect";
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-import type { Entry } from "@speechify/core";
+import type { Entry } from "@speechify/protocol";
 
 export interface Tile {
   readonly label: string;

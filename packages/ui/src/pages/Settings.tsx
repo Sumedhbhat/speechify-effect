@@ -1,7 +1,7 @@
-import type { Key, Settings as Choices, SettingsChanges } from "@speechify/core";
+import type { Key, Settings as Choices, SettingsChanges } from "@speechify/protocol";
 import { type KeyboardEvent, useState } from "react";
 import { keyNames, keys } from "../keys.ts";
-import { changeSettings } from "../library.ts";
+import { changeSettings } from "../commands.ts";
 
 type Switch = "cleanup" | "bar" | "handsFree" | "polish";
 type Field = "polishUrl" | "polishModel";

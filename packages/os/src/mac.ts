@@ -1,4 +1,4 @@
-import type { Permission } from "@speechify/core";
+import type { Permission } from "@speechify/protocol";
 import { release } from "node:os";
 
 export const frameworks = "/System/Library/Frameworks";

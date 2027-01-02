@@ -1,4 +1,4 @@
-import type { Key } from "@speechify/core";
+import type { Key } from "@speechify/protocol";
 
 const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 

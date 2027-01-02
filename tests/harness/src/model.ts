@@ -1,4 +1,4 @@
-import { Models, referenceModel } from "@speechify/core";
+import { Models, referenceModel } from "./program.ts";
 import { ModelsIn } from "@speechify/os/models";
 import { Effect } from "effect";
 import { fileURLToPath } from "node:url";

@@ -7,8 +7,9 @@ import {
   MessageLine,
   type Permission,
   Recognizer,
-} from "@speechify/core";
-import { LibraryIn } from "@speechify/os/library";
+  UserDataIn,
+  UnfinishedIn,
+} from "./program.ts";
 import { serve } from "../../../apps/sidecar/src/serve.ts";
 import {
   Cause,
@@ -47,12 +48,6 @@ export interface AppOptions extends MachineOptions {
 }
 
 const recognizer = () => Layer.effect(Recognizer, sharedRecognizer);
-
-const unfinishedIn = (data: string) =>
-  import("@speechify/os/unfinished").then(
-    ({ UnfinishedIn }) => UnfinishedIn(data),
-    () => Layer.empty,
-  );
 
 const audioOf = (spoken: Clip | Float32Array) =>
   spoken instanceof Float32Array ? spoken : samples(spoken);
@@ -99,7 +94,7 @@ export const startApp = async (options: AppOptions = {}) => {
   const program = serve(machine.layer, recognizer).pipe(
     Effect.scoped,
     Effect.provide(
-      Layer.mergeAll(stdio, LibraryIn(data), machine.permissions, await unfinishedIn(data)),
+      Layer.mergeAll(stdio, UserDataIn(data), machine.permissions, UnfinishedIn(data)),
     ),
     Effect.ensuring(Deferred.succeed(exited, undefined)),
   );

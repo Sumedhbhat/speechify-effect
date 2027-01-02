@@ -1,4 +1,6 @@
-import { Chat, type Term, type TextChoices, TextPipeline } from "@speechify/core";
+import { Chat } from "@speechify/dictation/chat";
+import type { Term } from "@speechify/protocol";
+import { type TextChoices, TextPipeline } from "@speechify/dictation/text";
 import { Effect, Layer } from "effect";
 import assert from "node:assert/strict";
 import { test } from "node:test";

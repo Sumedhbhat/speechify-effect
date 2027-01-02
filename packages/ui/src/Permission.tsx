@@ -1,7 +1,7 @@
-import { describe, type Permission, type PermissionState } from "@speechify/core";
+import { describe, type Permission, type PermissionState } from "@speechify/protocol";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
-import { askPermission } from "./library.ts";
+import { askPermission } from "./commands.ts";
 import type { Problem as Shown } from "./status.ts";
 
 const purposes: Record<Permission, string> = {

@@ -1,4 +1,4 @@
-import type { Event } from "@speechify/core";
+import type { Event } from "@speechify/protocol";
 import { useEffect, useReducer, useState } from "react";
 import { connect } from "./sidecar.ts";
 import { type Exit, initial, next, type Status, stopped } from "./status.ts";
