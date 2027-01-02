@@ -15,7 +15,7 @@
     "@speechify/transcribe-cpp": "*",
     "@speechify/user-data": "*",
     "decibri": "5.8.0",
-    "effect": "4.1.7"
+    "effect": "4.2.1"
   },
   "nx": {
     "tags": [

@@ -7,7 +7,7 @@
     "start": "node src/main.ts"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "4.1.7",
+    "@effect/platform-node-shared": "4.2.1",
     "@speechify/contracts": "*",
     "@speechify/dictation": "*",
     "@speechify/os": "*",
@@ -15,7 +15,7 @@
     "@speechify/shortcuts": "*",
     "@speechify/transcribe-cpp": "*",
     "@speechify/user-data": "*",
-    "effect": "4.1.7"
+    "effect": "4.2.1"
   },
   "nx": {
     "targets": {

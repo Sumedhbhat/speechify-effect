@@ -15,8 +15,8 @@
     "@speechify/contracts": "*",
     "@speechify/protocol": "*",
     "decibri": "5.8.0",
-    "effect": "4.1.7",
-    "koffi": "3.5.0",
+    "effect": "4.2.1",
+    "koffi": "3.5.1",
     "uiohook-napi": "1.5.5"
   },
   "nx": {

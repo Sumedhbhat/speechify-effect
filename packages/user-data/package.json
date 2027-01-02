@@ -10,7 +10,7 @@
     "@speechify/contracts": "*",
     "@speechify/protocol": "*",
     "@speechify/words": "*",
-    "effect": "4.1.7"
+    "effect": "4.2.1"
   },
   "nx": {
     "tags": [
