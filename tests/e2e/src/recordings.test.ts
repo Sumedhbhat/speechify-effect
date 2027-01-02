@@ -1,4 +1,16 @@
-import { type App, clips, errorRate, samples, seededData, startApp } from "@speechify/harness";
+import { DictationEngine } from "@speechify/dictation";
+import { Chat } from "@speechify/dictation/chat";
+import { Recognizer } from "@speechify/dictation/recognizer";
+import { Effect, Layer } from "effect";
+import {
+  type App,
+  clips,
+  errorRate,
+  samples,
+  seededData,
+  sharedRecognizer,
+  startApp,
+} from "@speechify/harness";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
@@ -99,4 +111,27 @@ test("a dictation whose history could not be saved is pasted, then saved once at
   } finally {
     chmodSync(unfinished, 0o755);
   }
+});
+
+test("the engine turns audio into text with custom spellings without a desktop session", async () => {
+  const clip = clips[0];
+  assert.ok(clip);
+  const engine = DictationEngine.layer.pipe(
+    Layer.provide(Layer.mergeAll(Layer.effect(Recognizer, sharedRecognizer), Chat.unavailable)),
+  );
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const dictation = yield* DictationEngine;
+      return yield* dictation.recording(samples(clip), {
+        cleanup: true,
+        terms: [{ written: "BrandName", heard: ["brand"] }],
+      });
+    }).pipe(Effect.provide(engine)),
+  );
+  assert.deepEqual(result.problems, []);
+  assert.match(result.text, /\bBrandName\b/);
+  assert.ok(
+    errorRate(clip.transcript.replace("brand", "BrandName"), result.text) <= mostWordsWrong,
+    result.text,
+  );
 });

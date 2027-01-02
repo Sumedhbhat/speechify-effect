@@ -1,4 +1,5 @@
-import { describe, Paste, PlatformError } from "@speechify/core";
+import { describe, PlatformError } from "@speechify/protocol";
+import { Paste } from "./services.ts";
 import { Effect, Layer, Option } from "effect";
 import { spawn } from "node:child_process";
 import { uIOhook, UiohookKey } from "uiohook-napi";

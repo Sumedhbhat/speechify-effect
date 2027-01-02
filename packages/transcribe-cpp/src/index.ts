@@ -1,4 +1,5 @@
-import { describe, Recognizer, RecognizerError, type Transcript } from "@speechify/core";
+import { describe, type Transcript } from "@speechify/protocol";
+import { Recognizer, RecognizerError } from "@speechify/dictation/recognizer";
 import { Effect, Layer, Semaphore } from "effect";
 import { type ModelOptions, type Session, type Stream, TranscribeModel } from "transcribe-cpp";
 

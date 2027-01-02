@@ -1,4 +1,4 @@
-import type { Updater } from "@speechify/core";
+import type { Updater } from "@speechify/updates";
 import { test as base, type Page } from "@playwright/test";
 import { type App, type AppOptions, startApp } from "@speechify/harness";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -149,9 +149,13 @@ export const test = base.extend<{
     mkdirSync(coverageDir, { recursive: true });
     for (const [index, covering] of covered.entries()) {
       if (covering.isClosed()) continue;
-      const served = `${new URL(covering.url()).origin}/src/`;
+      const origin = new URL(covering.url()).origin;
       const entries = (await covering.coverage.stopJSCoverage()).filter(
-        (entry) => entry.url.startsWith(served) && !entry.url.endsWith(".css"),
+        (entry) =>
+          entry.url.startsWith(origin + "/") &&
+          (entry.url.startsWith(origin + "/src/") ||
+            entry.url.includes("/packages/updates/src/")) &&
+          !entry.url.endsWith(".css"),
       );
       const name = `${testInfo.testId}-${index}.json`;
       writeFileSync(join(coverageDir, name), JSON.stringify(entries));

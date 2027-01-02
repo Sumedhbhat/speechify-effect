@@ -1,4 +1,4 @@
-import { defaultSettings } from "@speechify/core";
+import { defaultSettings } from "@speechify/protocol";
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";

@@ -10,18 +10,24 @@ const nodeDir = join(coverage, "node");
 const browserDir = join(coverage, "browser");
 const requiredLines = 85;
 
-const productionDirs = [
+const nodeDirs = [
   "apps/sidecar/src",
-  "packages/core/src",
+  "packages/dictation/src",
+  "packages/protocol/src",
+  "packages/shortcuts/src",
+  "packages/user-data/src",
   "packages/os/src",
   "packages/transcribe-cpp/src",
-  "packages/ui/src",
 ];
+// The window runs release selection. Its Node test fixture also imports the
+// Updater service, but the two runtimes report different generated sources.
+const productionDirs = [...nodeDirs, "packages/ui/src", "packages/updates/src"];
 
-const inProduction = (path: string) =>
-  productionDirs.some((dir) => `/${path.replaceAll("\\", "/")}`.includes(`/${dir}/`));
+const inProduction = (path: string, dirs = productionDirs) =>
+  dirs.some((dir) => `/${path.replaceAll("\\", "/")}`.includes(`/${dir}/`));
 
-const servedWindow = /^http:\/\/127\.0\.0\.1:5173\/src\/.*\.tsx?$/;
+const servedWindow =
+  /^http:\/\/127\.0\.0\.1:5173\/(?:src|@fs\/.*\/packages\/updates\/src)\/.*\.tsx?$/;
 const servedPath = /^.*127\.0\.0\.1-5173\/src\//;
 
 const fromRoot = (path: string) => {
@@ -37,7 +43,7 @@ const onDisk = (path: string, info?: { readonly distFile?: string }) => {
 
 const keepEntry = (entry: V8CoverageEntry) =>
   entry.url.startsWith("file:")
-    ? inProduction(fileURLToPath(entry.url)) && /\.tsx?$/.test(entry.url)
+    ? inProduction(fileURLToPath(entry.url), nodeDirs) && /\.tsx?$/.test(entry.url)
     : servedWindow.test(entry.url);
 
 const withoutTypes = (entry: V8CoverageEntry) => {

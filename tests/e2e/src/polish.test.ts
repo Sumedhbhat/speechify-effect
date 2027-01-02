@@ -1,4 +1,5 @@
-import { type Cleaned, type Term, TextPipeline } from "@speechify/core";
+import { type Cleaned, TextPipeline } from "@speechify/dictation/text";
+import type { Term } from "@speechify/protocol";
 import { ChatLive } from "@speechify/os/chat";
 import { Effect, Layer } from "effect";
 import assert from "node:assert/strict";

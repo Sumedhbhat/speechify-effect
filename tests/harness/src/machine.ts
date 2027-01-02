@@ -1,15 +1,15 @@
 import {
   type Key,
+  type Permission,
+  PlatformError,
   type KeyEvent,
   Keys,
-  Microphone,
-  Models,
-  Paste,
-  type Permission,
   Permissions,
-  PlatformError,
+  Microphone,
+  Paste,
+  Models,
   Recognizer,
-} from "@speechify/core";
+} from "./program.ts";
 import { ChatLive } from "@speechify/os/chat";
 import * as TranscribeCpp from "@speechify/transcribe-cpp";
 import {

@@ -25,32 +25,52 @@
       "name": "@speechify/sidecar",
       "dependencies": {
         "@effect/platform-node-shared": "4.1.7",
-        "@speechify/core": "*",
+        "@speechify/dictation": "*",
         "@speechify/os": "*",
+        "@speechify/protocol": "*",
+        "@speechify/shortcuts": "*",
         "@speechify/transcribe-cpp": "*",
+        "@speechify/user-data": "*",
         "effect": "4.1.7",
       },
     },
-    "packages/core": {
-      "name": "@speechify/core",
+    "packages/dictation": {
+      "name": "@speechify/dictation",
       "dependencies": {
+        "@speechify/protocol": "*",
         "effect": "4.1.7",
       },
     },
     "packages/os": {
       "name": "@speechify/os",
       "dependencies": {
-        "@speechify/core": "*",
+        "@speechify/dictation": "*",
+        "@speechify/protocol": "*",
+        "@speechify/shortcuts": "*",
         "decibri": "5.8.0",
         "effect": "4.1.7",
         "koffi": "3.5.0",
         "uiohook-napi": "1.5.5",
       },
     },
+    "packages/protocol": {
+      "name": "@speechify/protocol",
+      "dependencies": {
+        "effect": "4.1.7",
+      },
+    },
+    "packages/shortcuts": {
+      "name": "@speechify/shortcuts",
+      "dependencies": {
+        "@speechify/protocol": "*",
+        "effect": "4.1.7",
+      },
+    },
     "packages/transcribe-cpp": {
       "name": "@speechify/transcribe-cpp",
       "dependencies": {
-        "@speechify/core": "*",
+        "@speechify/dictation": "*",
+        "@speechify/protocol": "*",
         "effect": "4.1.7",
         "transcribe-cpp": "0.5.2",
       },
@@ -58,7 +78,8 @@
     "packages/ui": {
       "name": "@speechify/ui",
       "dependencies": {
-        "@speechify/core": "*",
+        "@speechify/protocol": "*",
+        "@speechify/updates": "*",
         "@tauri-apps/api": "2.13.0",
         "effect": "4.1.7",
         "react": "19.1.10",
@@ -70,6 +91,21 @@
         "vite": "8.4.0",
       },
     },
+    "packages/updates": {
+      "name": "@speechify/updates",
+      "dependencies": {
+        "@speechify/protocol": "*",
+        "effect": "4.1.7",
+      },
+    },
+    "packages/user-data": {
+      "name": "@speechify/user-data",
+      "dependencies": {
+        "@speechify/dictation": "*",
+        "@speechify/protocol": "*",
+        "effect": "4.1.7",
+      },
+    },
     "tests/coverage": {
       "name": "@speechify/coverage",
       "devDependencies": {
@@ -79,10 +115,12 @@
     "tests/e2e": {
       "name": "@speechify/e2e",
       "dependencies": {
-        "@speechify/core": "*",
+        "@speechify/dictation": "*",
         "@speechify/harness": "*",
         "@speechify/os": "*",
+        "@speechify/protocol": "*",
         "@speechify/transcribe-cpp": "*",
+        "@speechify/user-data": "*",
         "decibri": "5.8.0",
         "effect": "4.1.7",
       },
@@ -90,10 +128,14 @@
     "tests/harness": {
       "name": "@speechify/harness",
       "dependencies": {
-        "@speechify/core": "*",
+        "@speechify/dictation": "*",
         "@speechify/os": "*",
+        "@speechify/protocol": "*",
+        "@speechify/shortcuts": "*",
         "@speechify/sidecar": "*",
         "@speechify/transcribe-cpp": "*",
+        "@speechify/updates": "*",
+        "@speechify/user-data": "*",
         "effect": "4.1.7",
       },
     },
@@ -107,7 +149,6 @@
     "tests/perf": {
       "name": "@speechify/perf",
       "dependencies": {
-        "@speechify/core": "*",
         "@speechify/harness": "*",
         "@speechify/os": "*",
         "effect": "4.1.7",
@@ -118,9 +159,9 @@
       "name": "@speechify/ui-e2e",
       "devDependencies": {
         "@playwright/test": "1.65.2",
-        "@speechify/core": "*",
         "@speechify/harness": "*",
         "@speechify/ui": "*",
+        "@speechify/updates": "*",
         "@tauri-apps/api": "2.13.0",
         "vite": "8.4.0",
       },
@@ -504,11 +545,11 @@
 
     "@sindresorhus/merge-streams": ["@sindresorhus/merge-streams@4.0.0", "", {}, "sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ=="],
 
-    "@speechify/core": ["@speechify/core@workspace:packages/core"],
-
     "@speechify/coverage": ["@speechify/coverage@workspace:tests/coverage"],
 
     "@speechify/desktop": ["@speechify/desktop@workspace:apps/desktop"],
+
+    "@speechify/dictation": ["@speechify/dictation@workspace:packages/dictation"],
 
     "@speechify/e2e": ["@speechify/e2e@workspace:tests/e2e"],
 
@@ -520,6 +561,10 @@
 
     "@speechify/perf": ["@speechify/perf@workspace:tests/perf"],
 
+    "@speechify/protocol": ["@speechify/protocol@workspace:packages/protocol"],
+
+    "@speechify/shortcuts": ["@speechify/shortcuts@workspace:packages/shortcuts"],
+
     "@speechify/sidecar": ["@speechify/sidecar@workspace:apps/sidecar"],
 
     "@speechify/transcribe-cpp": ["@speechify/transcribe-cpp@workspace:packages/transcribe-cpp"],
@@ -527,6 +572,10 @@
     "@speechify/ui": ["@speechify/ui@workspace:packages/ui"],
 
     "@speechify/ui-e2e": ["@speechify/ui-e2e@workspace:tests/ui"],
+
+    "@speechify/updates": ["@speechify/updates@workspace:packages/updates"],
+
+    "@speechify/user-data": ["@speechify/user-data@workspace:packages/user-data"],
 
     "@stryker-mutator/api": ["@stryker-mutator/api@10.1.1", "", { "dependencies": { "mutation-testing-metrics": "3.8.4", "mutation-testing-report-schema": "3.8.4", "tslib": "~2.8.0", "typed-inject": "~5.0.0" } }, "sha512-3s/ECsrD1Tf1WEB7amBk0HxjN7zgkabKvmqnI2C831rTNszJ6o2HoV9PVxtElDEWxb2+t4iavK5x25G+DTUOUA=="],
 

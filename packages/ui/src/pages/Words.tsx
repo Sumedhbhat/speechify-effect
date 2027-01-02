@@ -1,6 +1,6 @@
-import type { Term } from "@speechify/core";
+import type { Term } from "@speechify/protocol";
 import { type FormEvent, useState } from "react";
-import { addTerm, removeTerm } from "../library.ts";
+import { addTerm, removeTerm } from "../commands.ts";
 
 const splitForms = (text: string) =>
   text

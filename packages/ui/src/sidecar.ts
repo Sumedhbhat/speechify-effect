@@ -5,7 +5,7 @@ import {
   type Event,
   type Message,
   MessageLine,
-} from "@speechify/core";
+} from "@speechify/protocol";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Schema } from "effect";

@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@speechify/core": "*",
+    "@speechify/protocol": "*",
+    "@speechify/updates": "*",
     "@tauri-apps/api": "2.13.0",
     "effect": "4.1.7",
     "react": "19.1.10",

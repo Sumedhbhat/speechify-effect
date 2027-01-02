@@ -10,10 +10,14 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@speechify/core": "*",
+    "@speechify/dictation": "*",
     "@speechify/os": "*",
+    "@speechify/protocol": "*",
+    "@speechify/shortcuts": "*",
     "@speechify/sidecar": "*",
     "@speechify/transcribe-cpp": "*",
+    "@speechify/updates": "*",
+    "@speechify/user-data": "*",
     "effect": "4.1.7"
   }
 }

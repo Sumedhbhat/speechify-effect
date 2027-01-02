@@ -7,10 +7,12 @@
     "test": "node --test --test-concurrency=2 \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@speechify/core": "*",
+    "@speechify/dictation": "*",
     "@speechify/harness": "*",
     "@speechify/os": "*",
+    "@speechify/protocol": "*",
     "@speechify/transcribe-cpp": "*",
+    "@speechify/user-data": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7"
   }

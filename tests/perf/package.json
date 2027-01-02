@@ -7,7 +7,6 @@
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {
-    "@speechify/core": "*",
     "@speechify/harness": "*",
     "@speechify/os": "*",
     "effect": "4.1.7",

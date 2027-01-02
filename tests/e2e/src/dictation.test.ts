@@ -1,4 +1,4 @@
-import { type Event, type SettingsChanges, type Term, type Timing } from "@speechify/core";
+import { type Event, type SettingsChanges, type Term, type Timing } from "@speechify/protocol";
 import { type App, type Clip, clips, errorRate, fakeChat, startApp } from "@speechify/harness";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";

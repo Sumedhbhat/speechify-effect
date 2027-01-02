@@ -7,7 +7,11 @@
     "nodeArgs": ["--test-reporter=tap", "-r", "{{hookFile}}", "{{testFile}}"]
   },
   "mutate": [
-    "packages/core/src/**/*.ts",
+    "packages/dictation/src/**/*.ts",
+    "packages/protocol/src/**/*.ts",
+    "packages/shortcuts/src/**/*.ts",
+    "packages/updates/src/**/*.ts",
+    "packages/user-data/src/**/*.ts",
     "packages/os/src/**/*.ts",
     "packages/transcribe-cpp/src/**/*.ts",
     "apps/sidecar/src/**/*.ts"

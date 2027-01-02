@@ -1,16 +1,9 @@
-import {
-  Channel,
-  describe,
-  installedChannel,
-  type Release,
-  releases,
-  update,
-  Updater,
-} from "@speechify/core";
+import { Channel, describe } from "@speechify/protocol";
+import { installedChannel, type Release, releases, update, Updater } from "@speechify/updates";
 import { invoke } from "@tauri-apps/api/core";
 import { Cause, Effect, Layer } from "effect";
 import { useState } from "react";
-import { changeSettings } from "../library.ts";
+import { changeSettings } from "../commands.ts";
 
 const desktop = Layer.succeed(Updater, {
   page: (page) => invoke<string>("release_page", { page }),

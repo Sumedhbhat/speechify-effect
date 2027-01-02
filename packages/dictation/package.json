@@ -1,0 +1,21 @@
+{
+  "name": "@speechify/dictation",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./text": "./src/text/pipeline.ts",
+    "./chat": "./src/chat.ts",
+    "./recognizer": "./src/recognizer.ts",
+    "./models": "./src/models.ts",
+    "./tracing": "./src/tracing.ts",
+    "./terms": "./src/text/terms.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@speechify/protocol": "*",
+    "effect": "4.1.7"
+  }
+}

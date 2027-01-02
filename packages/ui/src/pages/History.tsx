@@ -1,7 +1,7 @@
-import { type Entry, historyShown } from "@speechify/core";
+import { type Entry, historyShown } from "@speechify/protocol";
 import { useEffect, useState } from "react";
 import { EvenGrid } from "../EvenGrid.tsx";
-import { loadHistory } from "../library.ts";
+import { loadHistory } from "../commands.ts";
 import { tilesFor } from "../tiles.ts";
 
 const timeOf = (at: number) =>

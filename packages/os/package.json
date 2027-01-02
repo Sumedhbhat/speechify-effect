@@ -5,16 +5,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./models": "./src/models.ts",
-    "./library": "./src/library.ts",
     "./chat": "./src/chat.ts",
     "./microphone": "./src/microphone.ts",
-    "./unfinished": "./src/unfinished.ts"
+    "./services": "./src/services.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@speechify/core": "*",
+    "@speechify/dictation": "*",
+    "@speechify/protocol": "*",
+    "@speechify/shortcuts": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7",
     "koffi": "3.5.0",

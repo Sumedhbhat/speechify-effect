@@ -1,4 +1,5 @@
-import { describe, type ModelFile, Models, PlatformError, type Progress } from "@speechify/core";
+import { describe, PlatformError } from "@speechify/protocol";
+import { type ModelFile, Models, type Progress } from "@speechify/dictation/models";
 import { Effect, Layer } from "effect";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, type WriteStream } from "node:fs";

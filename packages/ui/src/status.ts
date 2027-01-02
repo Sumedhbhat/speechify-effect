@@ -7,7 +7,7 @@ import {
   type Term,
   type Timing,
   type Transcript,
-} from "@speechify/core";
+} from "@speechify/protocol";
 
 export type Phase =
   | "starting"

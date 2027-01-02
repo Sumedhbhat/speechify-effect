@@ -1,4 +1,4 @@
-import type { Key, Timing } from "@speechify/core";
+import type { Key, Timing } from "@speechify/protocol";
 import { keyNames } from "../keys.ts";
 import { Problem } from "../Permission.tsx";
 import { type Log as Logged, problems, type Status as State, unheard } from "../status.ts";
