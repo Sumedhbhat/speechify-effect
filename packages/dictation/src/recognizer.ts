@@ -13,7 +13,10 @@ export interface Streaming {
 
 export interface Reserved {
   readonly stream: Effect.Effect<Streaming, RecognizerError, Scope.Scope>;
-  readonly transcribe: (audio: Float32Array) => Effect.Effect<string, RecognizerError>;
+  readonly transcribe: (
+    audio: Float32Array,
+    words: ReadonlyArray<string>,
+  ) => Effect.Effect<string, RecognizerError>;
 }
 
 export class Recognizer extends Context.Service<

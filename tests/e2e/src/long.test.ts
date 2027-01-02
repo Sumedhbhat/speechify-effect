@@ -42,3 +42,26 @@ test("three minutes of speech are written down while you speak and pasted soon a
     );
   });
 });
+
+test("a new word is recognised late in a dictation that is written down in pieces", async () => {
+  const speech = joinedTo(18);
+  const transcript = speech.transcript.replace("bodo", "bodho");
+  assert.notEqual(transcript, speech.transcript);
+  await using(await startApp(), async (app) => {
+    await app.ask({ _tag: "AddTerm", id: "add", term: { written: "Bodho", heard: [] } });
+    const release = await app.pressAndHold(speech.audio, "RightShift", { pace: "lockstep" });
+    const shown = (await app.eventsSoFar()).flatMap((event) =>
+      event._tag === "Heard" ? [event.text.committed + event.text.tentative] : [],
+    );
+    await release();
+    const pasted = await app.nextPaste();
+    const wrong = errorRate(transcript, pasted);
+    console.log(`${wrong.toFixed(3)} wrong: ${pasted}`);
+    assert.match(pasted, /\bBodho\b/);
+    assert.ok(wrong <= mostWordsWrongOverMinutes, `word error rate ${wrong.toFixed(3)}: ${pasted}`);
+    assert.ok(
+      errorRate(transcript, shown.at(-1) ?? "") <= 1 - shownBeforeRelease,
+      `live text before release: ${shown.at(-1)}`,
+    );
+  });
+});

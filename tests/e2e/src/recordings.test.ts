@@ -135,3 +135,21 @@ test("the engine turns audio into text with custom spellings without a desktop s
     result.text,
   );
 });
+
+test("a recovered recording is written down with the new words in the list", async () => {
+  const clip = clips.find(({ transcript }) => transcript.includes("bodo"));
+  assert.ok(clip);
+  const engine = DictationEngine.layer.pipe(
+    Layer.provide(Layer.mergeAll(Layer.effect(Recognizer, sharedRecognizer), Chat.unavailable)),
+  );
+  const result = await Effect.runPromise(
+    Effect.gen(function* () {
+      const dictation = yield* DictationEngine;
+      return yield* dictation.recording(samples(clip), {
+        cleanup: true,
+        terms: [{ written: "Bodho", heard: [] }],
+      });
+    }).pipe(Effect.provide(engine)),
+  );
+  assert.match(result.text, /\bBodho\b/);
+});

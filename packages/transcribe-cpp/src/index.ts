@@ -75,9 +75,9 @@ const streamWith = (session: Session) =>
     }),
   );
 
-const transcribeWith = (session: Session) => (audio: Float32Array) =>
+const transcribeWith = (session: Session) => (audio: Float32Array, words: ReadonlyArray<string>) =>
   Effect.map(
-    attempt("transcribing", () => session.run(audio)),
+    attempt("transcribing", () => session.run(audio, { vocabulary: words })),
     (result) => result.text.trim(),
   );
 

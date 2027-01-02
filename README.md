@@ -1,6 +1,6 @@
 # Speechify
 
-Hold Right Shift (or the key you pick) and speak, or double-tap it to dictate hands-free. A local streaming speech model transcribes while you talk, a small bar near the bottom of the screen shows how loud you are, and when you release the key the text is pasted into the focused app, with names and terms from your word list spelled your way. Optionally, a local language model (Ollama by default) polishes the text before it is pasted.
+Hold Right Shift (or the key you pick) and speak, or double-tap it to dictate hands-free. A local streaming speech model transcribes while you talk, a small bar near the bottom of the screen shows how loud you are, and when you release the key the text is pasted into the focused app, with the model listening for the names and terms in your word list. Optionally, a local language model (Ollama by default) polishes the text before it is pasted.
 
 [How Speechify starts](docs/structure.md) maps the windows and dictation engine. The [feature index](AGENTS.md) pairs each change with its source files and tests. [Design](docs/design.md) explains the architecture in depth.
 

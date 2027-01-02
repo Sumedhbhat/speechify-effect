@@ -12,8 +12,8 @@ test("words added across pages all land, and the next dictation spells them your
   const app = await launch();
   await openWindow(app);
   const add = async (written: string, heard: string) => {
-    await page.getByRole("textbox", { name: "Write it as" }).fill(written);
-    await page.getByRole("textbox", { name: "Often heard as" }).fill(heard);
+    await page.getByRole("textbox", { name: "New word" }).fill(written);
+    await page.getByRole("textbox", { name: "Often misheard as" }).fill(heard);
     await page.getByRole("button", { name: "Add" }).click();
   };
   await page.getByRole("button", { name: "Words" }).click();
@@ -43,10 +43,10 @@ test("a word that could not be saved stays in the form", async ({ page, launch, 
   await page.getByRole("button", { name: "Words" }).click();
   chmodSync(app.data, 0o555);
   try {
-    await page.getByRole("textbox", { name: "Write it as" }).fill("Priya");
+    await page.getByRole("textbox", { name: "New word" }).fill("Priya");
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByRole("alert")).toContainText("Could not save: writing");
-    await expect(page.getByRole("textbox", { name: "Write it as" })).toHaveValue("Priya");
+    await expect(page.getByRole("textbox", { name: "New word" })).toHaveValue("Priya");
   } finally {
     chmodSync(app.data, 0o755);
   }
