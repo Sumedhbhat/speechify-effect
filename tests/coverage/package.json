@@ -6,7 +6,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "monocart-coverage-reports": "3.3.1"
+    "monocart-coverage-reports": "3.3.2"
   },
   "nx": {
     "tags": [

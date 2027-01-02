@@ -6,8 +6,8 @@
     "mutate": "cd ../.. && stryker run tests/mutation/stryker.config.json"
   },
   "devDependencies": {
-    "@stryker-mutator/core": "10.1.1",
-    "@stryker-mutator/tap-runner": "10.1.1"
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/tap-runner": "10.2.0"
   },
   "nx": {
     "tags": [
