@@ -56,6 +56,33 @@ test("the bar moves with the voice, never shows the words, then hides", async ({
   await app.nextPaste();
 });
 
+const heights = (page: Page) =>
+  lines(page).evaluateAll((all) => all.map((line) => line.getBoundingClientRect().height));
+
+test("what was said scrolls left, with the newest sound on the right", async ({
+  page,
+  launch,
+  openWindow,
+}) => {
+  const app = await launch();
+  await openWindow(app, await asBar(page));
+  await app.waitFor("Ready");
+  const { played, release } = await app.press(clip!);
+  const loudestAt = async () => {
+    const all = await heights(page);
+    return Math.max(...all) > 8 ? all.indexOf(Math.max(...all)) : -1;
+  };
+  await expect.poll(loudestAt, { intervals: [20] }).toBeGreaterThan(24);
+  const early = await heights(page);
+  expect(Math.max(...early.slice(0, 8))).toBeLessThan(4);
+  await expect
+    .poll(async () => Math.max(...(await heights(page)).slice(0, 8)), { intervals: [50] })
+    .toBeGreaterThan(8);
+  await played;
+  await release();
+  await app.nextPaste();
+});
+
 const levelsIn = (app: App) =>
   app.messages.flatMap((message) =>
     message._tag === "Numbered" && message.event._tag === "Level" ? [message.event.level] : [],
@@ -75,7 +102,7 @@ for (const [room, audio] of Object.entries(rooms))
     await openWindow(app, await asBar(page));
     await app.waitFor("Ready");
     const release = await app.pressAndHold(audio);
-    await expect(lines(page)).toHaveCount(9);
+    await expect(lines(page)).toHaveCount(33);
     expect(levelsIn(app).length).toBeGreaterThan(5);
     expect(Math.max(...levelsIn(app))).toBe(0);
     expect(await tallest(page)).toBeLessThan(4);
