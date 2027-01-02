@@ -1,6 +1,7 @@
 import { Context, Effect, Fiber, Layer } from "effect";
 import { Chat, Recognizer } from "@speechify/contracts";
 import { TextPipeline, type TextChoices } from "./text/pipeline.ts";
+import { wordsIn } from "./text/terms.ts";
 import { spans } from "./tracing.ts";
 import { type Heard, type Report, transcribe, transcribeRecording } from "./transcription.ts";
 
@@ -23,7 +24,9 @@ const makeEngine = Effect.gen(function* () {
 
       // Release the recognizer before polishing so another dictation can start immediately.
       const listening = yield* recognizer.reserve.pipe(
-        Effect.flatMap((reserved) => transcribe(reserved, audio, progress.heard)),
+        Effect.flatMap((reserved) =>
+          transcribe(reserved, audio, progress.heard, wordsIn(choices.terms)),
+        ),
         Effect.scoped,
         Effect.forkScoped,
       );
@@ -36,12 +39,14 @@ const makeEngine = Effect.gen(function* () {
     });
 
   // Reserve each piece independently so a long recording needn't block live speech.
-  const eachPiece = (audio: Float32Array) =>
-    Effect.scoped(Effect.flatMap(recognizer.reserve, (reserved) => reserved.transcribe(audio)));
+  const eachPiece = (words: ReadonlyArray<string>) => (audio: Float32Array) =>
+    Effect.scoped(
+      Effect.flatMap(recognizer.reserve, (reserved) => reserved.transcribe(audio, words)),
+    );
 
   const recording = (audio: Float32Array, choices: TextChoices) =>
     Effect.gen(function* () {
-      const heard = yield* transcribeRecording(eachPiece, audio);
+      const heard = yield* transcribeRecording(eachPiece(wordsIn(choices.terms)), audio);
       if (heard === "") return { text: "", problems: [] };
       return yield* pipeline.clean(heard, choices);
     });

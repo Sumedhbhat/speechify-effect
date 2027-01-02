@@ -32,6 +32,7 @@ Start in the directory below. Node tests live in `tests/e2e/src/`.
 | Starting, cancelling and paste order | `apps/sidecar/src/session/`    | `run.ts`, `dictate.ts`                   | `dictation.test.ts`                  |
 | Recording limit and recovery         | `apps/sidecar/src/session/`    | `keeper.ts`, `recovery.ts`               | `recordings.test.ts`                 |
 | Audio to text                        | `packages/dictation/src/`      | `index.ts`, `transcription.ts`           | `recordings.test.ts`, `long.test.ts` |
+| Listening for saved words            | `packages/dictation/src/`      | `transcription.ts`, `text/terms.ts`      | `dictation.test.ts`, `long.test.ts`  |
 | Cleanup and spelling                 | `packages/dictation/src/text/` | `pipeline.ts`, `rules/`, `vocabulary.ts` | `text.test.ts`                       |
 | Language model                       | `packages/dictation/src/`      | `text/polish/`, `text/pipeline.ts`       | `polish.test.ts`                     |
 | Settings, saved words and history    | `packages/user-data/src/`      | `data.ts`, `vocabulary.ts`, `files.ts`   | `user-data.test.ts`                  |

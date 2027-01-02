@@ -34,19 +34,19 @@ const AddTerm = ({ ready, onAdd }: AddTermProps) => {
   return (
     <form className="add-word" onSubmit={submit}>
       <label>
-        <strong>Write it as</strong>
+        <strong>New word</strong>
         <input
           value={written}
           onChange={(event) => setWritten(event.target.value)}
-          placeholder="Priya"
+          placeholder="Kubernetes"
         />
       </label>
       <label>
-        <strong>Often heard as</strong>
+        <strong>Often misheard as (optional)</strong>
         <input
           value={heard}
           onChange={(event) => setHeard(event.target.value)}
-          placeholder="priya, pre ya"
+          placeholder="cooper netties"
         />
       </label>
       <button type="submit" disabled={!ready}>
@@ -73,9 +73,9 @@ export const Words = ({ terms }: { readonly terms: ReadonlyArray<Term> | undefin
     <section className="page">
       <h1>Your words</h1>
       <p className="last">
-        Names and terms you use, and the ways Speechify mishears them. An ordinary word like Priya
-        or Will is only changed where it is heard as one of the forms you give; a spelling like
-        iPhone, C++ or New York also fixes its own case. Adding a word again adds to its forms.
+        Add names and terms you use, and Speechify listens for them when you dictate. If one still
+        comes out wrong, add it again with what Speechify wrote instead, and that is always replaced
+        with your word.
       </p>
       <AddTerm ready={terms !== undefined} onAdd={(term) => save(addTerm(term))} />
       {terms && terms.length === 0 && <p className="last">No words yet.</p>}

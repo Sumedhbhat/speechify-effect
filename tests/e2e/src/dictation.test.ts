@@ -125,6 +125,22 @@ test("a double tap with the chosen key keeps listening until the next tap of tha
   }
 });
 
+test("a new word on its own is recognised, and removing it stops that", async () => {
+  const clip = clips.find(({ transcript }) => transcript.includes("bodo"));
+  assert.ok(clip);
+  const added = [{ written: "Bodho", heard: [] }];
+  await choose({}, added);
+  const heard = await app.hold(clip);
+  assert.ok(
+    heard.some((event) => event._tag === "Heard"),
+    "live text still shows before release",
+  );
+  assert.match(await pastesClip(clip), /\bBodho\b/);
+  await restoreDefaults(added);
+  await app.hold(clip);
+  assert.match(await pastesClip(clip), /\bBodo\b/);
+});
+
 test("a tap followed by an ordinary hold ends on release, with your words and the model", async () => {
   const [, clip] = clips;
   assert.ok(clip);

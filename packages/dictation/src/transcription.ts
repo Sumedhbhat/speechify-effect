@@ -10,6 +10,8 @@ const behind = 4 * second;
 const segment = 90 * second;
 const piece = 10 * second;
 const hold = 2 * second;
+const longestPiece = piece + hold;
+const rewriteSearch = 8 * second;
 const search = 4 * second;
 const shortestPiece = second / 10;
 const keepingUp = 10;
@@ -18,19 +20,29 @@ const nothingLive: Transcript = { committed: "", tentative: "" };
 export type Heard = Queue.Dequeue<Float32Array, PlatformError | Cause.Done>;
 export type Report = (live: Transcript) => Effect.Effect<void>;
 
-type Ending = "rotated" | "behind" | "keptUp" | "ended" | "endedBehind";
+type Offline = (audio: Float32Array) => ReturnType<Reserved["transcribe"]>;
+
+// "unwritten" means the speech is over and what is waiting still has to be written down.
+type Ending = "rotated" | "rewound" | "behind" | "keptUp" | "ended" | "unwritten";
+
+const lengthOf = (parts: ReadonlyArray<Float32Array>) =>
+  parts.reduce((length, part) => length + part.length, 0);
 
 const joined = (parts: ReadonlyArray<Float32Array>) => {
   if (parts.length === 1) return parts[0]!;
-  const whole = new Float32Array(parts.reduce((length, part) => length + part.length, 0));
+  const whole = new Float32Array(lengthOf(parts));
   parts.reduce((at, part) => (whole.set(part, at), at + part.length), 0);
   return whole;
 };
 
-const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
+// The model only listens for the user's words when it runs offline. With `rewrites`, a stream is
+// just the live preview: its audio is kept and written down again in pieces that know the words.
+const writing = (transcribeOffline: Offline, report: Report, rewrites = false) => {
   let said = "";
   let pending: Array<Float32Array> = [];
   let waiting = 0;
+  let previewed: Array<Float32Array> = [];
+  let replaying = 0;
 
   const add = (text: string) => {
     const trimmed = text.trim();
@@ -57,24 +69,45 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
     return taken;
   };
 
+  const collect = (chunks: ReadonlyArray<Float32Array>) => {
+    pending.push(...chunks);
+    waiting += lengthOf(chunks);
+  };
+
+  const untilEnded = Effect.catchIf(Cause.isDone, () => Effect.succeed(true));
+
   const hear = (heard: Heard) =>
     Queue.takeAll(heard).pipe(
       Effect.map((chunks) => {
-        pending.push(...chunks);
-        waiting += chunks.reduce((length, chunk) => length + chunk.length, 0);
+        collect(chunks);
         return false;
       }),
-      Effect.catchIf(Cause.isDone, () => Effect.succeed(true)),
+      untilEnded,
     );
+
+  const hearWithoutWaiting = (heard: Heard) =>
+    Effect.gen(function* () {
+      let next = Queue.takeUnsafe(heard);
+      for (; next !== undefined; next = Queue.takeUnsafe(heard)) collect([yield* next]);
+      return false;
+    }).pipe(untilEnded);
 
   const feedWaiting = (stream: Streaming) =>
     Effect.gen(function* () {
       const chunks = pending;
       pending = [];
       waiting = 0;
+      replaying = 0;
+      if (rewrites) previewed.push(...chunks);
       for (const chunk of chunks) yield* report(withSaid(yield* stream.feed(chunk)));
-      return chunks.reduce((length, chunk) => length + chunk.length, 0);
+      return lengthOf(chunks);
     });
+
+  const rewind = () => {
+    waiting += lengthOf(previewed);
+    pending = [...previewed, ...pending];
+    previewed = [];
+  };
 
   const finishAt = (stream: Streaming, cut: number) =>
     Effect.gen(function* () {
@@ -88,9 +121,13 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
 
   const finishStream = (stream: Streaming) =>
     Effect.gen(function* () {
+      if (rewrites) {
+        rewind();
+        return "unwritten" as const;
+      }
       if (waiting > behind) {
         yield* finishAtPause(stream);
-        return "endedBehind" as const;
+        return "unwritten" as const;
       }
       yield* feedWaiting(stream);
       const final = yield* stream.finish;
@@ -104,6 +141,10 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
       const streaming = yield* open;
       let fed = 0;
       while (true) {
+        if (rewrites && fed >= longestPiece) {
+          rewind();
+          return "rewound" as const;
+        }
         if (fed >= segment && waiting >= hold) {
           const held = front(behind);
           const cut = pause(held) ?? (waiting >= behind ? quietest(held) : undefined);
@@ -112,8 +153,9 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
             return "rotated" as const;
           }
         }
-        if (waiting > behind) {
-          yield* finishAtPause(streaming);
+        if (waiting > behind + replaying) {
+          if (rewrites) rewind();
+          else yield* finishAtPause(streaming);
           return "behind" as const;
         }
         if (fed < segment && waiting > 0) fed += yield* feedWaiting(streaming);
@@ -121,7 +163,10 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
       }
     }).pipe(Effect.scoped);
 
-  const pieceEnd = () => piece - search + quietest(front(piece).subarray(piece - search));
+  // A rewrite replaces text the stream had right, so it looks further back for a real pause
+  // instead of cutting inside a sentence.
+  const [reach, within] = rewrites ? [longestPiece, rewriteSearch] : [piece, search];
+  const pieceEnd = () => reach - within + quietest(front(reach).subarray(reach - within));
 
   const transcribePiece = (cut: number) =>
     Effect.gen(function* () {
@@ -131,7 +176,16 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
       return (yield* Clock.currentTimeMillis) - began;
     });
 
-  const nextPiece = () => (waiting <= piece + hold ? waiting : pieceEnd());
+  const nextPiece = () => (waiting <= longestPiece ? waiting : pieceEnd());
+
+  // The next stream hears what is left after the cut again, so that isn't falling behind. When the
+  // speech ended meanwhile there is nothing left to preview.
+  const rewritePiece = (heard: Heard) =>
+    Effect.gen(function* () {
+      yield* transcribePiece(pieceEnd());
+      replaying = waiting;
+      return (yield* hearWithoutWaiting(heard)) ? ("unwritten" as const) : ("rewound" as const);
+    });
 
   const transcribeRest = Effect.gen(function* () {
     for (let cut = nextPiece(); cut > 0; cut = nextPiece()) yield* transcribePiece(cut);
@@ -150,7 +204,7 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
         const ended = yield* hear(heard);
         if (fast && !ended && waiting < behind) return "keptUp" as const;
         fast = false;
-        if (ended) return "endedBehind" as const;
+        if (ended) return "unwritten" as const;
       }
     });
 
@@ -158,6 +212,7 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
     said: () => said,
     stream,
     catchUp,
+    rewritePiece,
     transcribeRest,
     start: (audio: Float32Array) => {
       pending = [audio];
@@ -166,9 +221,15 @@ const writing = (transcribeOffline: Reserved["transcribe"], report: Report) => {
   };
 };
 
-export const transcribe = (reserved: Reserved, heard: Heard, report: Report) =>
+export const transcribe = (
+  reserved: Reserved,
+  heard: Heard,
+  report: Report,
+  words: ReadonlyArray<string>,
+) =>
   Effect.gen(function* () {
-    const work = writing(reserved.transcribe, report);
+    const offline: Offline = (audio) => reserved.transcribe(audio, words);
+    const work = writing(offline, report, words.length > 0);
     let ending: Ending = "keptUp";
     while (true) {
       ending =
@@ -176,15 +237,13 @@ export const transcribe = (reserved: Reserved, heard: Heard, report: Report) =>
           ? yield* work.catchUp(heard)
           : yield* work.stream(heard, reserved.stream);
       if (ending === "behind") yield* Effect.logInfo("the speech model fell behind; catching up");
-      if (ending === "endedBehind") yield* work.transcribeRest;
-      if (ending === "ended" || ending === "endedBehind") return work.said();
+      if (ending === "rewound") ending = yield* work.rewritePiece(heard);
+      if (ending === "unwritten") yield* work.transcribeRest;
+      if (ending === "ended" || ending === "unwritten") return work.said();
     }
   });
 
-export const transcribeRecording = (
-  transcribeOffline: Reserved["transcribe"],
-  audio: Float32Array,
-) =>
+export const transcribeRecording = (transcribeOffline: Offline, audio: Float32Array) =>
   Effect.gen(function* () {
     const work = writing(transcribeOffline, () => Effect.void);
     work.start(audio);
