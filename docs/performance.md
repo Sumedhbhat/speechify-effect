@@ -1,6 +1,6 @@
 # Performance
 
-Every pull request that affects the program is measured against the build it would merge into, on Linux, macOS and Windows. The result is a comment on the pull request. It never fails CI.
+Every pull request that affects the program is measured against the build it would merge into, on Linux and Windows. macOS is measured only for releases. The result is a comment on the pull request. It never fails CI.
 
 ## What is measured
 
@@ -17,7 +17,7 @@ Each number comes from the real program, started by the test harness in `tests/h
 
 ## How a pull request is compared
 
-The `Performance` jobs on Linux and Windows, and the macOS job before its tests, run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
+The `Performance` jobs on Linux and Windows run `tests/perf/src/measure.ts` when Nx says `@speechify/sidecar` is affected, both by the pull request and since its last commit whose performance was settled ([CONTRIBUTING.md](../CONTRIBUTING.md#what-ci-runs)). It:
 
 1. Checks out the pull request's base commit next to the branch and copies the branch's `tests/harness` and `tests/perf` into it, so both builds are driven by the same harness.
 2. Stops if the two programs are the same. The fingerprint covers the source of `apps/sidecar` and the three packages, and the exact version of every package they load. A pull request that Nx says affects the sidecar but doesn't change the program, such as an edit to the CI workflow, stops here.
@@ -28,7 +28,7 @@ Each pair gives a ratio, branch over base. A row is marked ⚠️ slower or 🟢
 
 - A 99% confidence interval for the median ratio lies wholly beyond the row's threshold. The interval comes from the sign test, so it assumes nothing about the shape of the noise, and a few slow outliers can't move it.
 - The median difference is larger than a floor (20 ms for start and loading, 10 ms per clip, 1 ms per polishing pass, 10 MB).
-- A second batch, measured with the order reversed, marks the same row the same way. It only runs when the first batch marks something.
+- A second batch, measured with the order reversed, marks the same row the same way. It only runs when the first batch marks something, and repeats only the half that holds the marked row: the cold starts (start, loading, memory) or the long-lived processes (dictation, polishing).
 
 The threshold is ±5% on every platform, except start and loading the model on macOS, which need ±10% to stay free of false marks. Each cell shows the branch's number with the base build's beside it and the estimated change; the job summary has the intervals behind every mark.
 
@@ -59,7 +59,9 @@ The old gate caught a 30% slowdown in time to text about 20% of the time on macO
 - The macOS runners are virtual machines that don't expose hardware counters, so instruction counts read zero. CPU time was measured too, and it catches less than wall time, because transcription spreads its work over several threads.
 - An unmarked row on macOS is not evidence that nothing changed. Linux and Windows are the platforms to trust for moderate changes.
 
-The macOS job measures before it runs the tests. In a trial on three runners, the program was measured against itself on the fresh runner and again after the tests. The middle half of the ratios was more spread out after the tests in 11 of 15 comparisons, and in all six for the two dictation rows, so a real slowdown would be caught less often.
+Pull requests are not measured on macOS: its runners are scarce, the measurement took about six minutes of the job, and it misses most moderate changes. A slowdown that only macOS has shows up in the nightly numbers after merging.
+
+For releases, the macOS job measures before it runs the tests. In a trial on three runners, the program was measured against itself on the fresh runner and again after the tests. The middle half of the ratios was more spread out after the tests in 11 of 15 comparisons, and in all six for the two dictation rows, so a real slowdown would be caught less often.
 
 ## Running it yourself
 

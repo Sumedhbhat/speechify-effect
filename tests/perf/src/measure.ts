@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { sideFrom } from "./checkout.ts";
 import { fingerprint } from "./fingerprint.ts";
-import { anyMarked, here } from "./gate.ts";
-import type { Dropped, Metric, Order, Result, Sample, Side } from "./protocol.ts";
+import { here, markedPhases } from "./gate.ts";
+import type { Dropped, Metric, Order, Phase, Result, Sample, Side } from "./protocol.ts";
 import { startWorker, type Worker } from "./workers.ts";
 
 const { values } = parseArgs({
@@ -65,19 +65,23 @@ const items = clips.flatMap((_, index) => [
   { name: `polish ${index}`, order: { do: "polish" } as Order },
 ]);
 
-const measureBatch = async (batch: number) => {
-  const keep = (side: Side, phase: Sample["phase"], pair: number, item: string, got: Result) => {
-    for (const [metric, reading] of Object.entries(got))
-      record({ side, batch, phase, pair, item, metric: metric as Metric, reading });
-  };
+const keep = (batch: number, side: Side, phase: Phase, pair: number, item: string, got: Result) => {
+  for (const [metric, reading] of Object.entries(got))
+    record({ side, batch, phase, pair, item, metric: metric as Metric, reading });
+};
+
+const measureCold = async (batch: number) => {
   for (let pair = 0; pair < coldPairs; pair += 1) {
     say(`batch ${batch}: starting the program, round ${pair + 1} of ${coldPairs}`);
     for (const side of orderFor(pair, batch)) {
       const worker = startWorker(roots.get(side)!, true);
-      keep(side, "cold", pair, "start", await worker.next());
+      keep(batch, side, "cold", pair, "start", await worker.next());
       await worker.quit();
     }
   }
+};
+
+const measureWarm = async (batch: number) => {
   const workers = new Map<Side, Worker>();
   for (const side of sides()) {
     const worker = startWorker(roots.get(side)!, false);
@@ -90,12 +94,14 @@ const measureBatch = async (batch: number) => {
     say(`batch ${batch}: dictating, round ${rep + 1} of ${reps}`);
     for (const { name, order } of items) {
       for (const side of orderFor(pair, batch))
-        keep(side, "warm", pair, name, await workers.get(side)!.ask(order));
+        keep(batch, side, "warm", pair, name, await workers.get(side)!.ask(order));
       pair += 1;
     }
   }
   for (const worker of workers.values()) await worker.quit();
 };
+
+const measure = { cold: measureCold, warm: measureWarm };
 
 for (const side of sides()) {
   try {
@@ -109,9 +115,12 @@ for (const side of sides()) {
   }
 }
 
-await measureBatch(0);
-if (values.confirm && roots.has("head") && roots.has("base") && anyMarked(kept, 0)) {
-  say("a change stood out, so a second batch in the other order checks it");
-  await measureBatch(1);
+await measure.cold(0);
+await measure.warm(0);
+if (values.confirm && roots.has("head") && roots.has("base")) {
+  for (const phase of markedPhases(kept, here(), 0)) {
+    say(`a ${phase} number stood out, so a second batch in the other order checks those`);
+    await measure[phase](1);
+  }
 }
 say(`wrote ${out}`);

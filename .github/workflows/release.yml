@@ -54,6 +54,7 @@ jobs:
     name: Tests
     needs: version
     permissions:
+      actions: read
       contents: read
       pull-requests: write
     uses: ./.github/workflows/ci.yml

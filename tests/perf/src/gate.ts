@@ -1,5 +1,5 @@
 import type { Clock } from "./counters.ts";
-import { type Metric, metrics, type Sample, type Side } from "./protocol.ts";
+import { type Metric, metrics, type Phase, phases, type Sample, type Side } from "./protocol.ts";
 import { pairsOf } from "./samples.ts";
 import { judge, type Mark, type Rule, type Verdict } from "./stats.ts";
 
@@ -59,8 +59,16 @@ export const verdicts = (
 
 const marked = (mark: Mark) => mark === "worse" || mark === "better";
 
-export const anyMarked = (samples: ReadonlyArray<Sample>, batch: number) =>
-  Object.values(verdicts(samples, here(), batch)).some((verdict) => marked(verdict.mark));
+export const markedPhases = (
+  samples: ReadonlyArray<Sample>,
+  platform: Platform,
+  batch: number,
+): Array<Phase> => {
+  const found = verdicts(samples, platform, batch);
+  return (["cold", "warm"] as const).filter((phase) =>
+    phases[phase].some((metric) => marked(found[metric].mark)),
+  );
+};
 
 export const confirmed = (first: Verdict, second: Verdict | undefined): Mark =>
   marked(first.mark) && second?.mark === first.mark
