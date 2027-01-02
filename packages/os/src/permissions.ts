@@ -1,5 +1,5 @@
 import type { Permission } from "@speechify/protocol";
-import { Permissions } from "@speechify/shortcuts";
+import { Permissions } from "@speechify/contracts";
 import { Effect, Layer } from "effect";
 import { askForAccessibility, trusted } from "./accessibility.ts";
 import { privacyPage } from "./mac.ts";

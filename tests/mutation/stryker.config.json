@@ -7,6 +7,8 @@
     "nodeArgs": ["--test-reporter=tap", "-r", "{{hookFile}}", "{{testFile}}"]
   },
   "mutate": [
+    "packages/contracts/src/**/*.ts",
+    "packages/words/src/**/*.ts",
     "packages/dictation/src/**/*.ts",
     "packages/protocol/src/**/*.ts",
     "packages/shortcuts/src/**/*.ts",

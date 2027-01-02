@@ -1,5 +1,5 @@
 import { describe, PlatformError } from "@speechify/protocol";
-import { sampleRate } from "@speechify/dictation/recognizer";
+import { sampleRate } from "@speechify/contracts";
 import { type Kept, Unfinished } from "./unfinished.ts";
 import { Effect, Layer } from "effect";
 import {

@@ -1,8 +1,9 @@
-import { Context, type Effect, type Scope } from "effect";
-import { RecognizerError } from "./errors.ts";
+import { Context, type Effect, Schema, type Scope } from "effect";
 import type { Transcript } from "@speechify/protocol";
 
-export { RecognizerError };
+export class RecognizerError extends Schema.TaggedError<RecognizerError>()("RecognizerError", {
+  message: Schema.String,
+}) {}
 
 export const sampleRate = 16_000;
 
@@ -24,4 +25,4 @@ export class Recognizer extends Context.Service<
   {
     readonly reserve: Effect.Effect<Reserved, never, Scope.Scope>;
   }
->()("@speechify/dictation/Recognizer") {}
+>()("@speechify/contracts/Recognizer") {}

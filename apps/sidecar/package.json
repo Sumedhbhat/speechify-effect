@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@effect/platform-node-shared": "4.1.7",
+    "@speechify/contracts": "*",
     "@speechify/dictation": "*",
     "@speechify/os": "*",
     "@speechify/protocol": "*",
@@ -26,6 +27,9 @@
           "ci"
         ]
       }
-    }
+    },
+    "tags": [
+      "type:app"
+    ]
   }
 }

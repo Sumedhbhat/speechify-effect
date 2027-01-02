@@ -2,6 +2,10 @@
 
 Start with one row and its test. Follow imports into another package when the change affects its behaviour. The [startup guide](docs/structure.md) explains what runs together. [Design](docs/design.md) records why.
 
+## Project types
+
+Give each Nx project one `type:` tag in its package manifest. Check the [allowed dependencies](docs/structure.md#project-types) before importing another workspace. Run `bun run lint:types` to verify the graph. Service interfaces live in `packages/contracts/src/`. Shared word parsing lives in `packages/words/src/`.
+
 ## Window and bar
 
 Paths below start in `packages/ui/src/`. The matching tests are in `tests/ui/specs/`.
@@ -30,11 +34,11 @@ Start in the directory below. Node tests live in `tests/e2e/src/`.
 | Audio to text                        | `packages/dictation/src/`      | `index.ts`, `transcription.ts`           | `recordings.test.ts`, `long.test.ts` |
 | Listening for saved words            | `packages/dictation/src/`      | `transcription.ts`, `text/terms.ts`      | `dictation.test.ts`, `long.test.ts`  |
 | Cleanup and spelling                 | `packages/dictation/src/text/` | `pipeline.ts`, `rules/`, `vocabulary.ts` | `text.test.ts`                       |
-| Language model                       | `packages/dictation/src/`      | `text/polish/`, `chat.ts`                | `polish.test.ts`                     |
+| Language model                       | `packages/dictation/src/`      | `text/polish/`, `text/pipeline.ts`       | `polish.test.ts`                     |
 | Settings, saved words and history    | `packages/user-data/src/`      | `data.ts`, `vocabulary.ts`, `files.ts`   | `user-data.test.ts`                  |
 | Window messages                      | `packages/protocol/src/`       | `events.ts`, `replay.ts`                 | `sidecar.test.ts`                    |
 
-The sidecar handles commands in `apps/sidecar/src/bridge.ts`. System devices live in `packages/os/src/`, the speech model adapter in `packages/transcribe-cpp/src/` and release selection in `packages/updates/src/`. For native windows, tray and process lifetime see `apps/desktop/src/`.
+The sidecar handles commands in `apps/sidecar/src/bridge.ts`. The chat client and system devices live in `packages/os/src/`, the speech model adapter in `packages/transcribe-cpp/src/` and release selection in `packages/updates/src/`. For native windows, tray and process lifetime see `apps/desktop/src/`.
 
 ## Focused checks from the repository root
 

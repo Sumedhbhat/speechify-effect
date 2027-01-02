@@ -1,4 +1,4 @@
-import { sampleRate } from "./recognizer.ts";
+import { sampleRate } from "@speechify/contracts";
 
 const frame = sampleRate / 100;
 const smoothing = 10;

@@ -1,4 +1,4 @@
-import { normalizeTerm } from "@speechify/dictation/terms";
+import { normalizeTerm } from "@speechify/words";
 import type { Term } from "@speechify/protocol";
 
 const keyOf = (text: string) => normalizeTerm(text).toLowerCase();

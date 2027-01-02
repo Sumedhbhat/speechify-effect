@@ -1,5 +1,5 @@
 import type { Term } from "@speechify/protocol";
-import { lineBreak, splitToken, type Token, wordPattern, wordsOf } from "./tokens.ts";
+import { lineBreak, splitToken, type Token, wordPattern, wordsOf } from "@speechify/words";
 
 const possessives = ["'s", "’s"];
 const opening = /^[\p{Ps}\p{Pi}"'¿¡]*$/u;

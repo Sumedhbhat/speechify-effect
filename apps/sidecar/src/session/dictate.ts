@@ -1,6 +1,6 @@
 import { Deferred, Effect, Fiber } from "effect";
 import { allowedSince } from "@speechify/shortcuts";
-import { Microphone, Paste } from "@speechify/os/services";
+import { Microphone, Paste } from "@speechify/contracts";
 import { Feedback } from "@speechify/protocol";
 import { DictationEngine, type TextChoices, type Cleaned } from "@speechify/dictation";
 import { type Kept, Unfinished } from "@speechify/user-data";

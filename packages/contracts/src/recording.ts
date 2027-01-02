@@ -11,7 +11,7 @@ export class Microphone extends Context.Service<
   {
     readonly open: Effect.Effect<Recording, PlatformError, Scope.Scope>;
   }
->()("@speechify/os/Microphone") {}
+>()("@speechify/contracts/Microphone") {}
 
 export class Paste extends Context.Service<
   Paste,
@@ -21,4 +21,4 @@ export class Paste extends Context.Service<
       stillAllowed: Effect.Effect<boolean>,
     ) => Effect.Effect<void, PlatformError>;
   }
->()("@speechify/os/Paste") {}
+>()("@speechify/contracts/Paste") {}

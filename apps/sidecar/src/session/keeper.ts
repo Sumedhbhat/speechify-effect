@@ -1,8 +1,7 @@
 import { type Cause, Deferred, Effect, Exit, Fiber, Queue, Stream } from "effect";
 import type { PlatformError } from "@speechify/protocol";
-import type { Recording } from "@speechify/os/services";
+import { type Recording, sampleRate } from "@speechify/contracts";
 import type { showLevels } from "./meter.ts";
-import { sampleRate } from "@speechify/dictation/recognizer";
 import type { Kept } from "@speechify/user-data";
 
 export const longest = 20 * 60 * sampleRate;

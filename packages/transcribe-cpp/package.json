@@ -7,9 +7,14 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@speechify/dictation": "*",
+    "@speechify/contracts": "*",
     "@speechify/protocol": "*",
     "effect": "4.1.7",
     "transcribe-cpp": "0.5.2"
+  },
+  "nx": {
+    "tags": [
+      "type:adapter"
+    ]
   }
 }

@@ -1,7 +1,5 @@
 import type { Term } from "@speechify/protocol";
-import { type Kept, wordsOf } from "./tokens.ts";
-
-export const normalizeTerm = (text: string) => wordsOf(text.normalize("NFC")).join(" ");
+import { type Kept, normalizeTerm, wordsOf } from "@speechify/words";
 
 const spellings = new WeakMap<ReadonlyArray<Term>, Kept>();
 

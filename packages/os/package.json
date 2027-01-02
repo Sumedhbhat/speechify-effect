@@ -6,19 +6,22 @@
     ".": "./src/index.ts",
     "./models": "./src/models.ts",
     "./chat": "./src/chat.ts",
-    "./microphone": "./src/microphone.ts",
-    "./services": "./src/services.ts"
+    "./microphone": "./src/microphone.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@speechify/dictation": "*",
+    "@speechify/contracts": "*",
     "@speechify/protocol": "*",
-    "@speechify/shortcuts": "*",
     "decibri": "5.8.0",
     "effect": "4.1.7",
     "koffi": "3.5.0",
     "uiohook-napi": "1.5.5"
+  },
+  "nx": {
+    "tags": [
+      "type:adapter"
+    ]
   }
 }

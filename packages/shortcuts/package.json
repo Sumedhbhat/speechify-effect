@@ -7,7 +7,13 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@speechify/contracts": "*",
     "@speechify/protocol": "*",
     "effect": "4.1.7"
+  },
+  "nx": {
+    "tags": [
+      "type:feature"
+    ]
   }
 }

@@ -1,7 +1,7 @@
 import { type Cause, Effect, Queue, Stream } from "effect";
 import { voiceMeter } from "./level.ts";
 import { Feedback } from "@speechify/protocol";
-import { sampleRate } from "@speechify/dictation/recognizer";
+import { sampleRate } from "@speechify/contracts";
 import { shortestPressMillis } from "@speechify/shortcuts";
 
 const tooShortToShow = (shortestPressMillis / 1_000) * sampleRate;

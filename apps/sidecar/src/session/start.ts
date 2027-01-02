@@ -1,8 +1,8 @@
 import { DictationEngine } from "@speechify/dictation";
 import { Effect, type Layer } from "effect";
-import { Models, type Progress, referenceModel } from "@speechify/dictation/models";
+import { Models, type Progress, type Recognizer } from "@speechify/contracts";
+import { referenceModel } from "@speechify/dictation/models";
 import { failure, Feedback } from "@speechify/protocol";
-import type { Recognizer } from "@speechify/dictation/recognizer";
 import { run } from "./run.ts";
 
 const unknownSizeStep = 8 * 1024 * 1024;

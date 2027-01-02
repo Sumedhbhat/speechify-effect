@@ -5,7 +5,7 @@ import {
   mapLines,
   opensWithQuoteOrNothing,
   splitToken,
-} from "../tokens.ts";
+} from "@speechify/words";
 
 const meantTwice = new Set([
   "had",

@@ -5,17 +5,21 @@
   "exports": {
     ".": "./src/index.ts",
     "./text": "./src/text/pipeline.ts",
-    "./chat": "./src/chat.ts",
-    "./recognizer": "./src/recognizer.ts",
     "./models": "./src/models.ts",
-    "./tracing": "./src/tracing.ts",
-    "./terms": "./src/text/terms.ts"
+    "./tracing": "./src/tracing.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@speechify/contracts": "*",
     "@speechify/protocol": "*",
+    "@speechify/words": "*",
     "effect": "4.1.7"
+  },
+  "nx": {
+    "tags": [
+      "type:feature"
+    ]
   }
 }

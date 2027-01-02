@@ -1,6 +1,5 @@
 import { Context, Effect, Fiber, Layer } from "effect";
-import { Chat } from "./chat.ts";
-import { Recognizer } from "./recognizer.ts";
+import { Chat, Recognizer } from "@speechify/contracts";
 import { TextPipeline, type TextChoices } from "./text/pipeline.ts";
 import { wordsIn } from "./text/terms.ts";
 import { spans } from "./tracing.ts";
